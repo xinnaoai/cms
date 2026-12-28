@@ -1,0 +1,72 @@
+---
+import { t } from '@/i18n';
+import { env } from 'cloudflare:workers';
+
+export interface InquiryValues {
+  name: string;
+  email: string;
+  company: string;
+  country: string;
+  phone: string;
+  message: string;
+}
+interface Props {
+  values: InquiryValues;
+  error: string;
+  sent: boolean;
+  product?: { name: string; slug: string };
+}
+const { values, error, sent, product } = Astro.props;
+const siteKey: string = env.TURNSTILE_SITE_KEY;
+const control = 'block w-full rounded-md border border-line bg-white px-3 py-2.5';
+---
+
+<section id="message" class="scroll-mt-6">
+  <h2 class="section-title">{t.form.title}</h2>
+  {sent ? (
+    <p role="status" class="mt-6 rounded-md bg-canvas px-5 py-4">{t.form.sent}</p>
+  ) : (
+    <form method="post" action="/contact#message" class="mt-6 space-y-5">
+      {error && <p role="alert" class="rounded-md border border-red-700/30 bg-red-50 px-4 py-3 text-red-800">{error}</p>}
+      {product && (
+        <p class="rounded-md bg-canvas px-4 py-3">
+          {t.form.product}{t.colon}<a class="font-medium hover:underline" href={`/products/${product.slug}`}>{product.name}</a>
+          <input type="hidden" name="product" value={product.slug} />
+        </p>
+      )}
+      <div class="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block font-medium" for="name">{t.form.name}</label>
+          <input id="name" name="name" value={values.name} required maxlength="50" autocomplete="name" class={control} />
+        </div>
+        <div>
+          <label class="mb-1.5 block font-medium" for="email">{t.form.email}</label>
+          <input id="email" name="email" type="email" value={values.email} required maxlength="100" autocomplete="email" class={control} />
+        </div>
+        <div>
+          <label class="mb-1.5 block font-medium" for="company">{t.form.company} <span class="font-normal text-muted">{t.form.optional}</span></label>
+          <input id="company" name="company" value={values.company} maxlength="100" autocomplete="organization" class={control} />
+        </div>
+        <div>
+          <label class="mb-1.5 block font-medium" for="country">{t.form.country} <span class="font-normal text-muted">{t.form.optional}</span></label>
+          <input id="country" name="country" value={values.country} maxlength="60" autocomplete="country-name" class={control} />
+        </div>
+        <div>
+          <label class="mb-1.5 block font-medium" for="phone">{t.form.phone} <span class="font-normal text-muted">{t.form.optional}</span></label>
+          <input id="phone" name="phone" type="tel" value={values.phone} maxlength="50" autocomplete="tel" class={control} />
+        </div>
+      </div>
+      <div>
+        <label class="mb-1.5 block font-medium" for="content">{t.form.message}</label>
+        <textarea id="content" name="message" required maxlength="2000" rows="6" class={control} set:text={values.message} />
+      </div>
+      {/* 陷阱字段：正常访客看不到，自动填表的机器人会填 */}
+      <div class="absolute -left-[9999px]" aria-hidden="true">
+        <label>{t.form.trap}<input name="website" tabindex="-1" autocomplete="off" /></label>
+      </div>
+      {siteKey && <div class="cf-turnstile" data-sitekey={siteKey} data-language={t.lang.toLowerCase()}></div>}
+      <button class="btn btn-primary cursor-pointer">{t.form.submit}</button>
+    </form>
+  )}
+</section>
+{siteKey && !sent && <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>}

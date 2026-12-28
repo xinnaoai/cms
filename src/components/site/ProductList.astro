@@ -1,0 +1,57 @@
+---
+import { t } from '@/i18n';
+import Pager from '@/components/Pager.astro';
+import CategoryNav from './CategoryNav.astro';
+import ProductGrid from './ProductGrid.astro';
+import { db, products as table } from '@/db';
+import Site from '@/layouts/Site.astro';
+import { parsePage } from '@/lib/admin';
+import { mediaUrl } from '@/lib/media';
+import { breadcrumbs, describe, siteOrigin } from '@/lib/seo';
+import { getSettings, LIST_SIZE, listProducts, type publicCategories, publishedProducts } from '@/lib/site';
+
+type Category = Awaited<ReturnType<typeof publicCategories>>[number];
+interface Props {
+  categories: Category[];
+  /** 不传则显示全部 */
+  category?: Category;
+}
+const { categories, category } = Astro.props;
+const page = parsePage(Astro.url.searchParams.get('page'));
+const [site, products, total] = await Promise.all([
+  getSettings(),
+  listProducts({ categoryId: category?.id, offset: (page - 1) * LIST_SIZE }),
+  db.$count(table, publishedProducts(category?.id)),
+]);
+const schema = category && [
+  breadcrumbs(siteOrigin(Astro.url), [
+    { name: t.products, path: '/products' },
+    { name: category.name, path: `/products/${category.slug}` },
+  ]),
+];
+---
+
+<Site
+  title={category?.name ?? t.products}
+  description={describe(category?.description, site.siteName && t.productListOf(site.siteName, category?.name))}
+  imageKey={category?.imageKey}
+  {schema}
+  {site}
+>
+  <div class="wrap py-10 md:py-16">
+    <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-12">
+      <div>
+        <h1 class="page-title">{category?.name ?? t.products}</h1>
+        {category?.description && <p class="mt-4 max-w-prose text-lg leading-8 whitespace-pre-line text-muted">{category.description}</p>}
+      </div>
+      {category?.imageKey && (
+        <img src={mediaUrl(category.imageKey)} alt="" class="aspect-3/2 w-full rounded-md bg-canvas object-cover md:w-96 md:shrink-0" />
+      )}
+    </div>
+    <CategoryNav base="/products" current={category?.slug} {categories} />
+    <div class="mt-10">
+      {products.length > 0 ? <ProductGrid {products} /> : <p class="text-muted">{t.noProducts}</p>}
+    </div>
+    <Pager {page} {total} size={LIST_SIZE} labels={t.pager} />
+  </div>
+</Site>

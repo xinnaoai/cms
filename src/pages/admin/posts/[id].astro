@@ -1,0 +1,94 @@
+---
+import { eq } from 'drizzle-orm';
+import { db, posts } from '@/db';
+import ImagePicker from '@/components/ImagePicker.astro';
+import Notice from '@/components/Notice.astro';
+import PublishPanel from '@/components/PublishPanel.astro';
+import RichEditor from '@/components/RichEditor.astro';
+import SeoPanel from '@/components/SeoPanel.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field, intField, parseId, saveWithSlug, statusField } from '@/lib/admin';
+import { findCategoryId, listCategories, slugUsedByCategory } from '@/lib/categories';
+import { cleanHtml } from '@/lib/html';
+import { isMediaKey } from '@/lib/media';
+
+const isNew = Astro.params.id === 'new';
+let id = parseId(Astro.params.id);
+const existing = id ? await db.query.posts.findFirst({ where: eq(posts.id, id) }) : undefined;
+if (!isNew && !existing) return new Response('文章不存在', { status: 404 });
+
+let values: Omit<typeof posts.$inferSelect, 'id' | 'createdAt' | 'updatedAt'> = existing ?? {
+  title: '', slug: '', summary: '', content: '', coverKey: null, categoryId: null,
+  status: 'draft', seoTitle: '', seoDescription: '', publishedAt: null,
+};
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  // 删除按钮在文章列表里，提交到这个地址
+  if (form.get('intent') === 'delete' && id) {
+    await db.delete(posts).where(eq(posts.id, id));
+    return Astro.redirect('/admin/posts?done=deleted', 303);
+  }
+
+  const coverKey = field(form, 'cover');
+  const status = statusField(form);
+  const input = {
+    title: field(form, 'title'),
+    slug: field(form, 'slug', 100),
+    summary: field(form, 'summary', 500),
+    content: cleanHtml(field(form, 'content', 500_000)),
+    coverKey: isMediaKey(coverKey) ? coverKey : null,
+    categoryId: await findCategoryId(intField(form, 'categoryId'), 'post'),
+    status,
+    seoTitle: field(form, 'seoTitle'),
+    seoDescription: field(form, 'seoDescription', 500),
+    publishedAt: existing?.publishedAt ?? (status === 'published' ? new Date() : null),
+  };
+
+  if (!input.title) {
+    error = '请填写标题。';
+  } else {
+    const saved = await saveWithSlug(input.slug, input.title, async (slug) => {
+      const row = { ...input, slug };
+      if (id) await db.update(posts).set(row).where(eq(posts.id, id));
+      else [{ id }] = await db.insert(posts).values(row).returning({ id: posts.id });
+    }, slugUsedByCategory('post'));
+    if (saved) return Astro.redirect(`/admin/posts/${id}?done=saved`, 303);
+    error = '这个网址标识已被其他文章或文章分类使用，请换一个。';
+  }
+  values = { ...values, ...input };
+  Astro.response.status = 422;
+}
+const categories = await listCategories('post');
+---
+
+<Admin title={isNew ? '新建文章' : '编辑文章'}>
+  <div slot="actions" class="flex gap-2">
+    {existing?.status === 'published' && <a class="btn" href={`/posts/${existing.slug}`} target="_blank">查看页面</a>}
+    <a class="btn" href="/admin/posts">返回列表</a>
+  </div>
+  <Notice {error} />
+  <form method="post" action={Astro.url.pathname} data-guard={error ? 'dirty' : ''} class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div class="space-y-6">
+      <section class="panel space-y-4 p-4">
+        <div>
+          <label class="label" for="title">标题</label>
+          <input id="title" name="title" value={values.title} required maxlength="200" class="input" />
+        </div>
+        <div>
+          <label class="label" for="summary">摘要</label>
+          <textarea id="summary" name="summary" rows="3" maxlength="500" class="input" set:text={values.summary} />
+        </div>
+        <RichEditor name="content" value={values.content} />
+      </section>
+      <SeoPanel title={values.seoTitle} description={values.seoDescription} />
+    </div>
+    <div class="space-y-6">
+      <PublishPanel status={values.status} slug={values.slug} categoryId={values.categoryId} {categories} />
+      <section class="panel p-4">
+        <ImagePicker name="cover" label="封面图" images={values.coverKey ? [{ key: values.coverKey }] : []} />
+      </section>
+    </div>
+  </form>
+</Admin>

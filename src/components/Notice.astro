@@ -1,0 +1,11 @@
+---
+interface Props {
+  error?: string;
+}
+const { error } = Astro.props;
+const messages: Record<string, string> = { saved: '已保存', deleted: '已删除' };
+const done = messages[Astro.url.searchParams.get('done') ?? ''];
+---
+
+{error && <p role="alert" class="mb-4 rounded-md border border-danger/30 bg-danger/5 px-4 py-3 text-danger">{error}</p>}
+{!error && done && <p role="status" class="mb-4 rounded-md border border-brand/30 bg-brand/5 px-4 py-3 text-brand-dark">{done}</p>}

@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+@import './rich.css';
+
+/* brand 和字体由后台「外观」设置，写在 <html> 上；这里是默认值，其他颜色由 brand 推算 */
+@theme {
+  --color-ink: #1a1d21;
+  --color-muted: #5b616a;
+  --color-line: color-mix(in oklab, var(--color-brand) 8%, #dfe1e5);
+  --color-canvas: color-mix(in oklab, var(--color-brand) 6%, white);
+  --color-brand: #1a56a8;
+  --color-brand-dark: color-mix(in oklab, var(--color-brand) 60%, black);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body, system-ui, sans-serif);
+  }
+  body {
+    @apply bg-white text-base text-ink;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading, inherit);
+    @apply text-balance;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+}
+
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-6xl px-5 md:px-8;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md border border-line bg-white px-5 py-2.5 font-medium whitespace-nowrap text-ink hover:border-brand;
+  }
+  .btn-primary {
+    @apply border-brand bg-brand text-white hover:bg-brand-dark;
+  }
+  .page-title {
+    @apply text-3xl font-semibold md:text-4xl;
+  }
+  .section-title {
+    @apply text-2xl font-semibold;
+  }
+  .site-rich {
+    @apply text-[1.0625rem] leading-8;
+  }
+}

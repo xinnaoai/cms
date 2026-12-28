@@ -1,0 +1,89 @@
+---
+import { and, eq, max } from 'drizzle-orm';
+import { categories, db } from '@/db';
+import ImagePicker from '@/components/ImagePicker.astro';
+import Notice from '@/components/Notice.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field, intField, parseId, saveWithSlug } from '@/lib/admin';
+import { slugUsedByContent } from '@/lib/categories';
+import { isMediaKey } from '@/lib/media';
+
+const isNew = Astro.params.id === 'new';
+const id = parseId(Astro.params.id);
+const existing = id ? await db.query.categories.findFirst({ where: and(eq(categories.id, id), eq(categories.type, 'product')) }) : undefined;
+if (!isNew && !existing) return new Response('分类不存在', { status: 404 });
+
+const listUrl = '/admin/product-categories';
+const action = Astro.url.pathname;
+
+let values: Omit<typeof categories.$inferSelect, 'id' | 'type' | 'createdAt'> = existing ?? {
+  name: '', slug: '', description: '', imageKey: null, sort: 0,
+};
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  // 删除按钮在产品分类列表里，提交到这个地址
+  if (form.get('intent') === 'delete' && id) {
+    await db.delete(categories).where(eq(categories.id, id));
+    return Astro.redirect(`${listUrl}?done=deleted`, 303);
+  }
+
+  const imageKey = field(form, 'image');
+  const input = {
+    name: field(form, 'name', 50),
+    slug: field(form, 'slug', 100),
+    description: field(form, 'description', 500),
+    imageKey: isMediaKey(imageKey) ? imageKey : null,
+    sort: intField(form, 'sort'),
+  };
+  if (!input.name) {
+    error = '请填写分类标题。';
+  } else {
+    const saved = await saveWithSlug(input.slug, input.name, async (slug) => {
+      const row = { ...input, slug };
+      if (id) await db.update(categories).set(row).where(eq(categories.id, id));
+      else await db.insert(categories).values({ ...row, type: 'product' });
+    }, slugUsedByContent('product'));
+    if (saved) return Astro.redirect(`${listUrl}?done=saved`, 303);
+    error = '这个网址标识已被其他产品分类或产品使用，请换一个。';
+  }
+  values = input;
+  Astro.response.status = 422;
+} else if (isNew) {
+  // 新分类默认排在最后
+  const [last] = await db.select({ sort: max(categories.sort) }).from(categories).where(eq(categories.type, 'product'));
+  values.sort = last.sort === null ? 0 : last.sort + 1;
+}
+---
+
+<Admin title={`${isNew ? '新建' : '编辑'}产品分类`}>
+  <a slot="actions" class="btn" href={listUrl}>返回列表</a>
+  <Notice {error} />
+  <form method="post" {action} data-guard={error ? 'dirty' : ''} class="panel max-w-2xl space-y-4 p-4">
+    <div>
+      <label class="label" for="name">分类标题</label>
+      <input id="name" name="name" value={values.name} required maxlength="50" class="input" />
+    </div>
+    <div class="max-w-sm">
+      <ImagePicker name="image" label="分类图片" images={values.imageKey ? [{ key: values.imageKey }] : []} />
+    </div>
+    <div>
+      <label class="label" for="description">分类描述</label>
+      <textarea id="description" name="description" rows="4" maxlength="500" class="input" set:text={values.description} />
+    </div>
+    <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
+      <div>
+        <label class="label" for="slug">网址标识</label>
+        <input id="slug" name="slug" value={values.slug} maxlength="100" placeholder="自动生成" class="input" />
+        <p class="hint">只用小写字母、数字和连字符</p>
+      </div>
+      <div>
+        <label class="label" for="sort">排序</label>
+        <input id="sort" name="sort" type="number" step="1" value={values.sort} class="input" />
+        <p class="hint">数字越小越靠前</p>
+      </div>
+    </div>
+    <button class="btn btn-primary">保存</button>
+  </form>
+</Admin>

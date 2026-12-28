@@ -1,0 +1,18 @@
+---
+import { and, eq } from 'drizzle-orm';
+import { db, products } from '@/db';
+import ProductDetail from '@/components/site/ProductDetail.astro';
+import ProductList from '@/components/site/ProductList.astro';
+import { publicCategories, publishedProducts } from '@/lib/site';
+
+// /products/xxx 可能是分类，也可能是产品。后台保存时会检查，两者不会重名
+const slug = Astro.params.slug ?? '';
+const [categories, product] = await Promise.all([
+  publicCategories('product'),
+  db.query.products.findFirst({ where: and(eq(products.slug, slug), publishedProducts()) }),
+]);
+const category = categories.find((c) => c.slug === slug);
+if (!category && !product) return Astro.rewrite('/404');
+---
+
+{category ? <ProductList {categories} {category} /> : <ProductDetail product={product!} />}

@@ -1,0 +1,44 @@
+---
+import { db, posts } from '@/db';
+import { eq } from 'drizzle-orm';
+import Notice from '@/components/Notice.astro';
+import RowActions from '@/components/RowActions.astro';
+import Admin from '@/layouts/Admin.astro';
+import { listCategories } from '@/lib/categories';
+
+const rows = await listCategories('post');
+const counts = await Promise.all(rows.map((row) => db.$count(posts, eq(posts.categoryId, row.id))));
+---
+
+<Admin title="文章分类">
+  <a slot="actions" class="btn btn-primary" href="/admin/categories/new">新建文章分类</a>
+  <Notice />
+  <div class="panel overflow-x-auto">
+    {rows.length === 0 ? (
+      <p class="p-8 text-center text-muted">还没有文章分类，点右上角新建第一个。</p>
+    ) : (
+      <table class="table">
+        <thead><tr><th>分类标题</th><th>文章数</th><th>排序</th><th class="col-actions">操作</th></tr></thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr>
+              <td class="min-w-56">
+                <div class="flex items-center gap-3">
+                  <div>
+                    <a class="font-medium hover:underline" href={`/admin/categories/${row.id}`}>{row.name}</a>
+                    <p class="text-xs text-muted">{row.slug}</p>
+                  </div>
+                </div>
+              </td>
+              <td>{counts[i]}</td>
+              <td>{row.sort}</td>
+              <td class="col-actions">
+                <RowActions href={`/admin/categories/${row.id}`} name={row.name} confirm={`确定删除分类“${row.name}”？其中的文章会变成未分类。`} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </div>
+</Admin>

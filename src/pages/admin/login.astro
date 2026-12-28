@@ -1,0 +1,73 @@
+---
+import '@/styles/admin.css';
+import { eq } from 'drizzle-orm';
+import { admins, db } from '@/db';
+import { field } from '@/lib/admin';
+import { attemptKeys, clearAttempts, startSession, takeAttempt, waitMessage } from '@/lib/auth';
+import { hashPassword, normalizeUsername, verifyPassword } from '@/lib/password';
+
+// 只允许跳回后台页面，防止被利用跳到外站
+const requested = Astro.url.searchParams.get('next') ?? '';
+const next = /^\/admin(\/|\?|$)/.test(requested) ? requested : '/admin';
+if (Astro.locals.admin) return Astro.redirect(next, 303);
+
+// 本地还没有管理员时，自动创建默认账号 admin / admin。
+// import.meta.env.DEV 在构建时会替换为 false，线上代码里不包含这一段，不要去掉这个判断。
+if (import.meta.env.DEV && (await db.$count(admins)) === 0) {
+  await db.insert(admins).values({ username: 'admin', passwordHash: await hashPassword('admin') }).onConflictDoNothing();
+}
+
+let username = '';
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  username = normalizeUsername(field(form, 'username', 50));
+  const password = String(form.get('password') ?? '').slice(0, 128);
+
+  const ipKey = attemptKeys.ip(Astro.request);
+  const userKey = attemptKeys.user(username);
+  // 先查来源再查账号：被拦下的来源不会继续消耗该账号的次数
+  const wait = (await takeAttempt('ip', ipKey)) || (await takeAttempt('user', userKey));
+  if (wait) {
+    error = waitMessage(wait);
+    Astro.response.status = 429;
+    Astro.response.headers.set('Retry-After', String(wait * 60));
+  } else {
+    const [admin] = await db.select().from(admins).where(eq(admins.username, username));
+    if (await verifyPassword(password, admin?.passwordHash)) {
+      await clearAttempts(ipKey, userKey);
+      await startSession(Astro.cookies, admin.id);
+      return Astro.redirect(next, 303);
+    }
+    error = '账号或密码不正确。';
+    Astro.response.status = 401;
+  }
+}
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>登录 - 网站后台</title>
+  </head>
+  <body class="grid min-h-screen place-items-center p-4">
+    <main class="w-full max-w-sm">
+      <h1 class="mb-5 text-xl font-semibold">登录网站后台</h1>
+      {error && <p role="alert" class="mb-4 rounded-md border border-danger/30 bg-danger/5 px-4 py-3 text-danger">{error}</p>}
+      <form method="post" class="panel space-y-4 p-5">
+        <div>
+          <label class="label" for="username">账号</label>
+          <input id="username" name="username" value={username} required maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus={!username} class="input" />
+        </div>
+        <div>
+          <label class="label" for="password">密码</label>
+          <input id="password" name="password" type="password" required maxlength="128" autocomplete="current-password" autofocus={Boolean(username)} class="input" />
+        </div>
+        <button class="btn btn-primary w-full">登录</button>
+      </form>
+    </main>
+  </body>
+</html>

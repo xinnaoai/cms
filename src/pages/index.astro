@@ -1,0 +1,74 @@
+---
+import { t } from '@/i18n';
+import CategoryGrid from '@/components/site/CategoryGrid.astro';
+import PostList from '@/components/site/PostList.astro';
+import ProductGrid from '@/components/site/ProductGrid.astro';
+import Site from '@/layouts/Site.astro';
+import { parseSections } from '@/lib/appearance';
+import { mediaUrl } from '@/lib/media';
+import { describe, organization, siteOrigin } from '@/lib/seo';
+import { getSettings, listPosts, listProducts, publicCategories } from '@/lib/site';
+
+const site = await getSettings();
+const sections = parseSections(site.homeSections)
+  .filter((section) => section.show)
+  .map((section) => section.key);
+const [categories, products, posts] = await Promise.all([
+  sections.includes('categories') ? publicCategories('product') : [],
+  sections.includes('products') ? listProducts({ limit: 8 }) : [],
+  sections.includes('posts') ? listPosts({ limit: 3 }) : [],
+]);
+const filled = { categories: categories.length > 0, products: products.length > 0, posts: posts.length > 0 };
+const visible = sections.filter((key) => filled[key]);
+---
+
+<Site {site} description={describe(site.intro)} schema={site.siteName ? [organization(siteOrigin(Astro.url), site)] : undefined}>
+  <section class="bg-canvas">
+    <div class:list={['wrap grid', site.heroKey && 'md:grid-cols-2 md:gap-10']}>
+      <div class="self-center py-14 md:py-28">
+        <h1 class="max-w-[16em] text-4xl leading-tight font-semibold md:text-5xl md:leading-tight">
+          {site.tagline || site.siteName || t.companyName}
+        </h1>
+        {site.intro && <p class="mt-5 max-w-prose text-lg leading-8 whitespace-pre-line text-muted">{site.intro}</p>}
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a class="btn btn-primary" href="/products">{t.viewProducts}</a>
+          <a class="btn" href="/contact">{t.contact}</a>
+        </div>
+      </div>
+      {site.heroKey && <img src={mediaUrl(site.heroKey)} alt="" class="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] max-w-none object-cover md:mx-0 md:aspect-auto md:h-full md:max-h-[36rem] md:w-full" />}
+    </div>
+  </section>
+
+  {visible.length > 0 && (
+    <div class="wrap space-y-14 py-14 md:space-y-20 md:py-20">
+      {visible.map((key) => (
+        <section>
+          {key === 'categories' && (
+            <>
+              <h2 class="section-title mb-8">{t.productCategories}</h2>
+              <CategoryGrid {categories} />
+            </>
+          )}
+          {key === 'products' && (
+            <>
+              <div class="mb-8 flex items-baseline justify-between gap-4">
+                <h2 class="section-title">{t.products}</h2>
+                <a class="text-brand hover:underline" href="/products">{t.allProducts}</a>
+              </div>
+              <ProductGrid {products} heading="h3" />
+            </>
+          )}
+          {key === 'posts' && (
+            <>
+              <div class="mb-2 flex items-baseline justify-between gap-4">
+                <h2 class="section-title">{t.latestPosts}</h2>
+                <a class="text-brand hover:underline" href="/posts">{t.allPosts}</a>
+              </div>
+              <PostList {posts} heading="h3" />
+            </>
+          )}
+        </section>
+      ))}
+    </div>
+  )}
+</Site>

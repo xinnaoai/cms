@@ -1,0 +1,162 @@
+---
+import Notice from '@/components/Notice.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field } from '@/lib/admin';
+import {
+  cleanSocialUrl, contrastWithWhite, FONTS, HOME_SECTIONS, isFont, isHexColor, parseSections, SOCIALS, type FontKey,
+} from '@/lib/appearance';
+import { getSettings, saveSettings } from '@/lib/site';
+
+let values = await getSettings();
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const font = field(form, 'font');
+  const shown = form.getAll('show');
+  const input = {
+    brandColor: field(form, 'brandColor', 7).toLowerCase(),
+    font: isFont(font) ? font : 'modern',
+    homeSections: parseSections(form.getAll('section').join(','))
+      .map(({ key }) => (shown.includes(key) ? key : `-${key}`))
+      .join(','),
+  };
+  const socials: Record<string, string> = {};
+  const wrong: string[] = [];
+  for (const { key, label, hosts } of SOCIALS) {
+    const typed = field(form, key, 300);
+    const url = cleanSocialUrl(typed, hosts);
+    if (url === null) wrong.push(label);
+    socials[key] = url ?? typed;
+  }
+  values = { ...values, ...input, ...socials };
+
+  if (!isHexColor(input.brandColor)) error = '品牌色格式不正确，请填写 # 加 6 位，例如 #1a56a8。';
+  else if (contrastWithWhite(input.brandColor) < 4.5) error = '品牌色太浅，按钮上的白字会看不清，请选深一些的颜色。';
+  else if (wrong.length > 0) error = `${wrong.join('、')} 的链接不正确，请填写该平台的完整网址。`;
+  else {
+    await saveSettings({ ...input, ...socials });
+    return Astro.redirect('/admin/appearance?done=saved', 303);
+  }
+  Astro.response.status = 422;
+}
+const sections = parseSections(values.homeSections);
+const preview = FONTS[isFont(values.font) ? values.font : 'modern'];
+const brand = isHexColor(values.brandColor) ? values.brandColor : '#000000';
+---
+
+<Admin title="外观">
+  <Notice {error} />
+  <form method="post" data-guard={error ? 'dirty' : ''} data-appearance class="max-w-3xl space-y-6">
+    <section class="panel p-4">
+      <h2 class="font-semibold">颜色和字体</h2>
+      <div class="mt-4 grid gap-6 sm:grid-cols-2">
+        <div class="space-y-4">
+          <div>
+            <label class="label" for="brandColor">品牌色</label>
+            <div class="flex gap-2">
+              <input type="color" data-picker value={brand} aria-label="选择品牌色" class="h-9 w-12 shrink-0 cursor-pointer rounded border border-line bg-white p-1" />
+              <input id="brandColor" name="brandColor" value={values.brandColor} required maxlength="7" pattern="#[0-9a-fA-F]{6}" title="# 加 6 位，例如 #1a56a8" autocomplete="off" spellcheck="false" class="input font-mono" />
+            </div>
+            <p class="hint">用在按钮、链接和页脚。页脚深色和浅色背景会自动搭配。</p>
+          </div>
+          <div>
+            <label class="label" for="font">字体</label>
+            <select id="font" name="font" class="input">
+              {(Object.keys(FONTS) as FontKey[]).map((key) => (
+                <option value={key} selected={key === values.font} data-heading={FONTS[key].heading} data-body={FONTS[key].body}>{FONTS[key].label}</option>
+              ))}
+            </select>
+            <p class="hint">使用访客设备自带的字体，打开更快，不同设备上会略有差别。</p>
+          </div>
+        </div>
+        <div data-preview aria-label="预览" role="img" class="overflow-hidden rounded-md border border-line bg-white" style={`--b:${brand};--h:${preview.heading};--t:${preview.body}`}>
+          <div class="p-5" style="font-family:var(--t);background:color-mix(in oklab,var(--b) 6%,white)">
+            <p class="text-2xl font-semibold" style="font-family:var(--h)">Glass Machinery</p>
+            <p class="mt-2 text-sm">Built for your workshop.</p>
+            <span class="mt-4 inline-block rounded-md px-4 py-2 text-sm text-white" style="background:var(--b)">View Products</span>
+          </div>
+          <div class="px-5 py-3 text-xs text-white" style="font-family:var(--t);background:color-mix(in oklab,var(--b) 60%,black)">Footer</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel p-4">
+      <h2 class="font-semibold">首页板块</h2>
+      <p class="hint">最上方的主标题和大图固定显示，在站点设置里修改。没有内容的板块会自动隐藏。</p>
+      <ol data-sections class="mt-4 divide-y divide-line rounded-md border border-line">
+        {sections.map(({ key, show }) => (
+          <li class="flex items-center justify-between gap-3 px-3 py-2">
+            <label class="flex items-center gap-2">
+              <input type="checkbox" name="show" value={key} checked={show} class="size-4 accent-brand" />
+              {HOME_SECTIONS[key]}
+            </label>
+            <input type="hidden" name="section" value={key} />
+            <span class="flex gap-2">
+              <button type="button" class="btn" data-move="up" aria-label={`上移${HOME_SECTIONS[key]}`}>上移</button>
+              <button type="button" class="btn" data-move="down" aria-label={`下移${HOME_SECTIONS[key]}`}>下移</button>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="panel p-4">
+      <h2 class="font-semibold">社交链接</h2>
+      <p class="hint mb-4">显示在页脚，留空的不显示</p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        {SOCIALS.map(({ key, label, example }) => (
+          <div>
+            <label class="label" for={key}>{label}</label>
+            <input id={key} name={key} value={values[key]} maxlength="300" inputmode="url" autocomplete="off" placeholder={example} class="input" />
+          </div>
+        ))}
+      </div>
+    </section>
+    <button class="btn btn-primary">保存</button>
+  </form>
+</Admin>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('form[data-appearance]')!;
+  const preview = form.querySelector<HTMLElement>('[data-preview]')!;
+  const picker = form.querySelector<HTMLInputElement>('[data-picker]')!;
+  const color = form.querySelector<HTMLInputElement>('#brandColor')!;
+  const font = form.querySelector<HTMLElement>('#font')!;
+
+  picker.addEventListener('input', () => {
+    color.value = picker.value;
+    preview.style.setProperty('--b', picker.value);
+  });
+  color.addEventListener('input', () => {
+    if (!/^#[0-9a-f]{6}$/i.test(color.value)) return;
+    picker.value = color.value;
+    preview.style.setProperty('--b', color.value);
+  });
+  font.addEventListener('input', () => {
+    const { heading, body } = font.querySelector<HTMLElement>('option:checked')!.dataset;
+    preview.style.setProperty('--h', heading!);
+    preview.style.setProperty('--t', body!);
+  });
+
+  // 提交时按页面上的先后顺序保存
+  const list = form.querySelector<HTMLElement>('[data-sections]')!;
+  const refresh = () => {
+    for (const button of list.querySelectorAll<HTMLButtonElement>('[data-move]')) {
+      const row = button.closest('li')!;
+      button.disabled = !(button.dataset.move === 'up' ? row.previousElementSibling : row.nextElementSibling);
+    }
+  };
+  list.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-move]');
+    if (!button) return;
+    const row = button.closest('li')!;
+    if (button.dataset.move === 'up') list.insertBefore(row, row.previousElementSibling);
+    else if (row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+    refresh();
+    // 移到头后原按钮不可用，焦点换到另一个按钮
+    (button.disabled ? row.querySelector<HTMLButtonElement>('[data-move]:not(:disabled)') : button)?.focus();
+    form.dispatchEvent(new Event('input'));
+  });
+  refresh();
+</script>

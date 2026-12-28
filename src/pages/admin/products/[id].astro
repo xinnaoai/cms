@@ -1,0 +1,124 @@
+---
+import { asc, eq, sql } from 'drizzle-orm';
+import { db, productImages, products } from '@/db';
+import ImagePicker from '@/components/ImagePicker.astro';
+import Notice from '@/components/Notice.astro';
+import PublishPanel from '@/components/PublishPanel.astro';
+import RichEditor from '@/components/RichEditor.astro';
+import SeoPanel from '@/components/SeoPanel.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field, intField, parseId, saveWithSlug, statusField } from '@/lib/admin';
+import { findCategoryId, listCategories, slugUsedByCategory } from '@/lib/categories';
+import { cleanHtml } from '@/lib/html';
+import { isMediaKey } from '@/lib/media';
+
+const MAX_IMAGES = 20;
+const isNew = Astro.params.id === 'new';
+const id = parseId(Astro.params.id);
+const existing = id ? await db.query.products.findFirst({ where: eq(products.id, id) }) : undefined;
+if (!isNew && !existing) return new Response('产品不存在', { status: 404 });
+
+let values: Omit<typeof products.$inferSelect, 'id' | 'createdAt' | 'updatedAt'> = existing ?? {
+  name: '', slug: '', model: '', summary: '', content: '', categoryId: null,
+  status: 'draft', sort: 0, seoTitle: '', seoDescription: '',
+};
+let images: { key: string; alt: string }[] = [];
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  // 删除按钮在产品列表里，提交到这个地址
+  if (form.get('intent') === 'delete' && id) {
+    await db.delete(products).where(eq(products.id, id));
+    return Astro.redirect('/admin/products?done=deleted', 303);
+  }
+
+  const input = {
+    name: field(form, 'name'),
+    slug: field(form, 'slug', 100),
+    model: field(form, 'model', 100),
+    summary: field(form, 'summary', 500),
+    content: cleanHtml(field(form, 'content', 500_000)),
+    categoryId: await findCategoryId(intField(form, 'categoryId'), 'product'),
+    status: statusField(form),
+    sort: intField(form, 'sort'),
+    seoTitle: field(form, 'seoTitle'),
+    seoDescription: field(form, 'seoDescription', 500),
+  };
+  const alts = form.getAll('imageAlt');
+  images = form
+    .getAll('imageKey')
+    .map((key, i) => ({ key: String(key), alt: String(alts[i] ?? '').trim().slice(0, 200) }))
+    .filter((image) => isMediaKey(image.key))
+    .slice(0, MAX_IMAGES);
+
+  if (!input.name) {
+    error = '请填写产品名称。';
+  } else {
+    let savedId = id;
+    const saved = await saveWithSlug(input.slug, input.name, async (slug) => {
+      const row = { ...input, slug };
+      // 产品和图片放在同一个 batch 里，要么全部成功，要么全部不变
+      const productId = sql<number>`(select id from products where slug = ${slug})`;
+      const [[product]] = await db.batch([
+        id
+          ? db.update(products).set(row).where(eq(products.id, id)).returning({ id: products.id })
+          : db.insert(products).values(row).returning({ id: products.id }),
+        db.delete(productImages).where(eq(productImages.productId, productId)),
+        ...images.map((image, sort) => db.insert(productImages).values({ ...image, sort, productId })),
+      ]);
+      savedId = product.id;
+    }, slugUsedByCategory('product'));
+    if (saved) return Astro.redirect(`/admin/products/${savedId}?done=saved`, 303);
+    error = '这个网址标识已被其他产品或产品分类使用，请换一个。';
+  }
+  values = { ...values, ...input };
+  Astro.response.status = 422;
+} else if (id) {
+  images = await db
+    .select({ key: productImages.key, alt: productImages.alt })
+    .from(productImages)
+    .where(eq(productImages.productId, id))
+    .orderBy(asc(productImages.sort));
+}
+const categories = await listCategories('product');
+---
+
+<Admin title={isNew ? '新建产品' : '编辑产品'}>
+  <div slot="actions" class="flex gap-2">
+    {existing?.status === 'published' && <a class="btn" href={`/products/${existing.slug}`} target="_blank">查看页面</a>}
+    <a class="btn" href="/admin/products">返回列表</a>
+  </div>
+  <Notice {error} />
+  <form method="post" action={Astro.url.pathname} data-guard={error ? 'dirty' : ''} class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div class="space-y-6">
+      <section class="panel space-y-4 p-4">
+        <div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
+          <div>
+            <label class="label" for="name">产品名称</label>
+            <input id="name" name="name" value={values.name} required maxlength="200" class="input" />
+          </div>
+          <div>
+            <label class="label" for="model">型号</label>
+            <input id="model" name="model" value={values.model} maxlength="100" class="input" />
+          </div>
+        </div>
+        <ImagePicker name="imageKey" altName="imageAlt" label="产品图片" {images} max={MAX_IMAGES} />
+        <div>
+          <label class="label" for="summary">简介</label>
+          <textarea id="summary" name="summary" rows="3" maxlength="500" class="input" set:text={values.summary} />
+        </div>
+        <RichEditor name="content" value={values.content} />
+      </section>
+      <SeoPanel title={values.seoTitle} description={values.seoDescription} />
+    </div>
+    <div class="space-y-6">
+      <PublishPanel status={values.status} slug={values.slug} categoryId={values.categoryId} {categories} />
+      <section class="panel p-4">
+        <label class="label" for="sort">排序</label>
+        <input id="sort" name="sort" type="number" step="1" value={values.sort} class="input" />
+        <p class="hint">数字越小越靠前</p>
+      </section>
+    </div>
+  </form>
+</Admin>

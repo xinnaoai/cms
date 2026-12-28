@@ -1,0 +1,18 @@
+---
+interface Props {
+  q: string;
+  status: string;
+  placeholder: string;
+}
+const { q, status, placeholder } = Astro.props;
+---
+
+<form method="get" class="mb-4 flex flex-wrap gap-2">
+  <input type="search" name="q" value={q} {placeholder} aria-label={placeholder} class="input max-w-64" />
+  <select name="status" aria-label="状态" class="input w-auto">
+    <option value="">全部状态</option>
+    <option value="published" selected={status === 'published'}>已发布</option>
+    <option value="draft" selected={status === 'draft'}>草稿</option>
+  </select>
+  <button class="btn">筛选</button>
+</form>

@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #1c2026;
+  --color-muted: #646b75;
+  --color-line: #dde0e5;
+  --color-canvas: #f4f5f8;
+  --color-brand: #1a56a8;
+  --color-brand-dark: #134283;
+  --color-danger: #b3261e;
+}
+
+@layer base {
+  html {
+    font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  }
+  body {
+    @apply bg-canvas text-ink text-sm;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-lg border border-line bg-white;
+  }
+  .input {
+    @apply block w-full rounded-md border border-line bg-white px-3 py-2 text-sm;
+  }
+  .label {
+    @apply mb-1.5 block font-medium;
+  }
+  .hint {
+    @apply mt-1 text-xs text-muted;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md border border-line bg-white px-3.5 py-2 text-sm font-medium whitespace-nowrap hover:bg-canvas disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-brand bg-brand text-white hover:bg-brand-dark;
+  }
+  .btn-danger {
+    @apply text-danger;
+  }
+  .table {
+    @apply w-full text-left;
+  }
+  /* 操作列固定在右侧，表格横向滚动时按钮也一直可见 */
+  .table .col-actions {
+    @apply sticky right-0 w-px bg-white;
+  }
+  .table th {
+    @apply border-b border-line px-4 py-2.5 text-xs font-medium whitespace-nowrap text-muted;
+  }
+  .table td {
+    @apply border-b border-line px-4 py-3 align-middle;
+  }
+  .table tr:last-child td {
+    @apply border-b-0;
+  }
+}

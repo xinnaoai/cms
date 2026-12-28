@@ -1,0 +1,77 @@
+---
+import { desc, eq } from 'drizzle-orm';
+import { db, inquiries, products } from '@/db';
+import Notice from '@/components/Notice.astro';
+import Pager from '@/components/Pager.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field, formatDate, intField, PAGE_SIZE, parsePage } from '@/lib/admin';
+
+const unreadOnly = Astro.url.searchParams.get('filter') === 'unread';
+const page = parsePage(Astro.url.searchParams.get('page'));
+const query = new URLSearchParams({ ...(unreadOnly && { filter: 'unread' }), ...(page > 1 && { page: String(page) }) });
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const target = eq(inquiries.id, intField(form, 'id'));
+  const intent = field(form, 'intent');
+  if (intent === 'delete') {
+    await db.delete(inquiries).where(target);
+    query.set('done', 'deleted');
+  } else if (intent === 'read' || intent === 'unread') {
+    await db.update(inquiries).set({ isRead: intent === 'read' }).where(target);
+  }
+  return Astro.redirect(`/admin/inquiries?${query}`, 303);
+}
+
+const where = unreadOnly ? eq(inquiries.isRead, false) : undefined;
+const [rows, total] = await Promise.all([
+  db
+    .select({ inquiry: inquiries, productId: products.id, productName: products.name })
+    .from(inquiries)
+    .leftJoin(products, eq(inquiries.productId, products.id))
+    .where(where)
+    .orderBy(desc(inquiries.id))
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE),
+  db.$count(inquiries, where),
+]);
+const action = `/admin/inquiries?${query}`;
+---
+
+<Admin title="留言">
+  <nav aria-label="留言筛选" class="mb-4 flex gap-2">
+    {[{ href: '/admin/inquiries', text: '全部', on: !unreadOnly }, { href: '/admin/inquiries?filter=unread', text: '未读', on: unreadOnly }].map(({ href, text, on }) => (
+      <a {href} aria-current={on ? 'page' : undefined} class:list={['btn', on && 'border-brand text-brand-dark']}>{text}</a>
+    ))}
+  </nav>
+  <Notice />
+  {rows.length === 0 && <p class="panel p-8 text-center text-muted">{unreadOnly ? '没有未读留言。' : '还没有留言。'}</p>}
+  <ul class="space-y-3">
+    {rows.map(({ inquiry, productId, productName }) => (
+      <li class="panel p-4">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h2 class="font-semibold">{inquiry.name}</h2>
+          {!inquiry.isRead && <span class="rounded bg-brand/10 px-2 py-0.5 text-xs text-brand-dark">未读</span>}
+          {inquiry.phone && <a class="hover:underline" href={`tel:${inquiry.phone.replace(/[^\d+]/g, '')}`}>{inquiry.phone}</a>}
+          {inquiry.email && <a class="break-all hover:underline" href={`mailto:${inquiry.email}`}>{inquiry.email}</a>}
+          <time class="text-xs text-muted md:ml-auto">{formatDate(inquiry.createdAt)}</time>
+        </div>
+        {(inquiry.company || inquiry.country) && <p class="mt-2 text-muted">{[inquiry.company && `公司：${inquiry.company}`, inquiry.country && `国家：${inquiry.country}`].filter(Boolean).join('，')}</p>}
+        {productId && <p class="mt-2 text-muted">咨询产品：<a class="underline" href={`/admin/products/${productId}`}>{productName}</a></p>}
+        <p class="mt-3 max-w-prose leading-6 break-words whitespace-pre-line">{inquiry.message}</p>
+        <div class="mt-4 flex gap-2">
+          <form method="post" {action}>
+            <input type="hidden" name="id" value={inquiry.id} />
+            <button class="btn" name="intent" value={inquiry.isRead ? 'unread' : 'read'}>{inquiry.isRead ? '标为未读' : '标为已读'}</button>
+          </form>
+          <form method="post" {action} data-confirm="确定删除这条留言？删除后无法恢复。">
+            <input type="hidden" name="id" value={inquiry.id} />
+            <input type="hidden" name="intent" value="delete" />
+            <button class="btn btn-danger">删除</button>
+          </form>
+        </div>
+      </li>
+    ))}
+  </ul>
+  <Pager {page} {total} />
+</Admin>

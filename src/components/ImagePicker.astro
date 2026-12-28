@@ -1,0 +1,35 @@
+---
+import ImageItem from './ImageItem.astro';
+import { mediaUrl } from '@/lib/media';
+
+interface Props {
+  name: string;
+  label: string;
+  images: { key: string; alt?: string }[];
+  max?: number;
+  /** 填写后，每张图片多一个说明输入框，表单字段用这个名字 */
+  altName?: string;
+}
+const { name, label, images, max = 1, altName } = Astro.props;
+const multiple = max > 1;
+---
+
+<div data-images data-max={max}>
+  <span class="label">{label}</span>
+  <ul data-list class:list={['grid gap-3', multiple && 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4']}>
+    {images.map((image) => (
+      <ImageItem {name} {altName} movable={multiple} url={mediaUrl(image.key)} value={image.key} alt={image.alt} />
+    ))}
+  </ul>
+  <template><ImageItem {name} {altName} movable={multiple} /></template>
+  <label class="btn mt-3 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand">
+    {multiple ? '上传图片' : '选择图片'}
+    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple={multiple} class="sr-only" />
+  </label>
+  <p class="hint">JPG、PNG、WebP、GIF、AVIF，单张不超过 10 MB{multiple && `，最多 ${max} 张，第一张是主图`}</p>
+  <p data-message role="status" class="mt-1 text-xs text-danger"></p>
+</div>
+
+<script>
+  import '@/scripts/image-picker';
+</script>

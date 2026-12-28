@@ -1,0 +1,16 @@
+---
+interface Props {
+  name: string;
+  value: string;
+}
+const { name, value } = Astro.props;
+---
+
+<div>
+  <label class="label" for={`editor-${name}`}>正文</label>
+  <textarea id={`editor-${name}`} name={name} data-editor class="input h-144" set:text={value} />
+</div>
+
+<script>
+  import '@/scripts/editor';
+</script>

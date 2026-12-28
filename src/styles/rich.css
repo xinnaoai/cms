@@ -1,0 +1,55 @@
+/* 正文排版：后台编辑器和前台文章共用，保证所见即所得 */
+@layer components {
+  .rich {
+    @apply leading-7 break-words;
+  }
+  .rich > * + * {
+    @apply mt-3;
+  }
+  .rich h2 {
+    @apply mt-6 text-xl font-semibold;
+  }
+  .rich h3 {
+    @apply mt-5 text-base font-semibold;
+  }
+  .rich > :first-child {
+    @apply mt-0;
+  }
+  .rich ul {
+    @apply list-disc pl-6;
+  }
+  .rich ol {
+    @apply list-decimal pl-6;
+  }
+  .rich a {
+    @apply text-brand underline;
+  }
+  .rich blockquote {
+    @apply border-l-3 border-line pl-4 text-muted;
+  }
+  .rich pre {
+    @apply overflow-x-auto rounded bg-canvas p-3 font-mono text-xs;
+  }
+  .rich img {
+    @apply inline max-w-full rounded;
+  }
+  .rich h4 {
+    @apply mt-4 font-semibold;
+  }
+  .rich table {
+    @apply max-w-full border-collapse text-base leading-7;
+  }
+  .rich :is(th, td) {
+    @apply border border-line px-3 py-2 text-left align-top;
+  }
+  .rich th {
+    @apply bg-canvas font-semibold;
+  }
+  /* 手机上列太多时，表格自己横向滚动，不撑宽页面。编辑器里不用，否则列宽会算错 */
+  .site-rich:not(.mce-content-body) table {
+    @apply max-sm:block max-sm:overflow-x-auto;
+  }
+  .site-rich:not(.mce-content-body) :is(th, td) {
+    @apply max-sm:min-w-24;
+  }
+}

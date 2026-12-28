@@ -1,0 +1,42 @@
+---
+import { t } from '@/i18n';
+import Pager from '@/components/Pager.astro';
+import CategoryNav from './CategoryNav.astro';
+import PostList from './PostList.astro';
+import { db, posts as table } from '@/db';
+import Site from '@/layouts/Site.astro';
+import { parsePage } from '@/lib/admin';
+import { breadcrumbs, describe, siteOrigin } from '@/lib/seo';
+import { getSettings, LIST_SIZE, listPosts, type publicCategories, publishedPosts } from '@/lib/site';
+
+type Category = Awaited<ReturnType<typeof publicCategories>>[number];
+interface Props {
+  categories: Category[];
+  /** 不传则显示全部 */
+  category?: Category;
+}
+const { categories, category } = Astro.props;
+const page = parsePage(Astro.url.searchParams.get('page'));
+const [site, posts, total] = await Promise.all([
+  getSettings(),
+  listPosts({ categoryId: category?.id, offset: (page - 1) * LIST_SIZE }),
+  db.$count(table, publishedPosts(category?.id)),
+]);
+const schema = category && [
+  breadcrumbs(siteOrigin(Astro.url), [
+    { name: t.posts, path: '/posts' },
+    { name: category.name, path: `/posts/${category.slug}` },
+  ]),
+];
+---
+
+<Site title={category?.name ?? t.posts} description={describe(site.siteName && t.postListOf(site.siteName, category?.name))} {schema} {site}>
+  <div class="wrap py-10 md:py-16">
+    <h1 class="page-title">{category?.name ?? t.posts}</h1>
+    <CategoryNav base="/posts" current={category?.slug} {categories} />
+    <div class="mt-6">
+      {posts.length > 0 ? <PostList {posts} /> : <p class="text-muted">{t.noPosts}</p>}
+    </div>
+    <Pager {page} {total} size={LIST_SIZE} labels={t.pager} />
+  </div>
+</Site>

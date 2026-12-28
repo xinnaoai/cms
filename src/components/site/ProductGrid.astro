@@ -1,0 +1,27 @@
+---
+import { t } from '@/i18n';
+import { mediaUrl } from '@/lib/media';
+
+interface Props {
+  products: { name: string; slug: string; model: string; image: string | null }[];
+  /** 名称所用的标题级别，跟随所在页面的层级 */
+  heading?: 'h2' | 'h3';
+}
+const { products, heading: Heading = 'h2' } = Astro.props;
+---
+
+<ul class="grid grid-cols-2 gap-x-5 gap-y-9 lg:grid-cols-4">
+  {products.map((product) => (
+    <li>
+      <a href={`/products/${product.slug}`} class="group block">
+        <div class="relative grid aspect-square place-items-center overflow-hidden rounded-md bg-canvas">
+          {product.image
+            ? <img src={mediaUrl(product.image)} alt="" loading="lazy" class="absolute inset-0 size-full object-contain" />
+            : <span class="text-sm text-muted">{t.noImage}</span>}
+        </div>
+        <Heading class="mt-3 font-medium group-hover:text-brand group-hover:underline">{product.name}</Heading>
+        {product.model && <p class="mt-0.5 text-sm text-muted">{product.model}</p>}
+      </a>
+    </li>
+  ))}
+</ul>

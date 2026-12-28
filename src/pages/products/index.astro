@@ -1,0 +1,8 @@
+---
+import ProductList from '@/components/site/ProductList.astro';
+import { publicCategories } from '@/lib/site';
+
+const categories = await publicCategories('product');
+---
+
+<ProductList {categories} />

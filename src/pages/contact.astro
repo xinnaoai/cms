@@ -1,0 +1,107 @@
+---
+import { t } from '@/i18n';
+import { env } from 'cloudflare:workers';
+import { and, eq } from 'drizzle-orm';
+import InquiryForm, { type InquiryValues } from '@/components/site/InquiryForm.astro';
+import { db, inquiries, pages, products } from '@/db';
+import Site from '@/layouts/Site.astro';
+import { field } from '@/lib/admin';
+import { attemptKeys, takeAttempt } from '@/lib/auth';
+import { mediaUrl } from '@/lib/media';
+import { describe } from '@/lib/seo';
+import { getSettings, publishedProducts } from '@/lib/site';
+import { verifyTurnstile } from '@/lib/turnstile';
+
+const { request, url } = Astro;
+let productSlug = url.searchParams.get('product') ?? '';
+let values: InquiryValues = { name: '', email: '', company: '', country: '', phone: '', message: '' };
+let error = '';
+
+const findProduct = async (slug: string) =>
+  slug ? db.query.products.findFirst({ columns: { id: true, name: true, slug: true }, where: and(eq(products.slug, slug), publishedProducts()) }) : undefined;
+
+if (request.method === 'POST') {
+  // 留言只有几 KB，过大的请求直接拒绝，不读进内存
+  if (Number(request.headers.get('Content-Length')) > 64 * 1024) return new Response(t.form.tooLarge, { status: 413 });
+  const form = await request.formData();
+  const done = () => Astro.redirect('/contact?sent=1#message', 303);
+  // 机器人填了陷阱字段：假装成功，不保存
+  if (field(form, 'website')) return done();
+
+  productSlug = field(form, 'product', 100);
+  values = {
+    name: field(form, 'name', 50),
+    email: field(form, 'email', 100),
+    company: field(form, 'company', 100),
+    country: field(form, 'country', 60),
+    phone: field(form, 'phone', 50),
+    message: field(form, 'message', 2000),
+  };
+  if (!values.name) error = t.form.nameRequired;
+  else if (!values.email) error = t.form.emailRequired;
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) error = t.form.emailInvalid;
+  else if (values.phone && values.phone.replace(/\D/g, '').length < 5) error = t.form.phoneInvalid;
+  else if (!values.message) error = t.form.messageRequired;
+  Astro.response.status = 422;
+
+  if (!error) {
+    const wait = await takeAttempt('inquiry', attemptKeys.inquiry(request));
+    if (wait) {
+      error = t.form.tooMany(wait);
+      Astro.response.status = 429;
+    }
+  }
+  if (!error && env.TURNSTILE_SITE_KEY) {
+    const token = field(form, 'cf-turnstile-response', 2048);
+    const secret = (env as { TURNSTILE_SECRET?: string }).TURNSTILE_SECRET;
+    if (!(await verifyTurnstile(token, secret, request.headers.get('CF-Connecting-IP')))) {
+      error = t.form.verifyFailed;
+    }
+  }
+  if (!error) {
+    const product = await findProduct(productSlug);
+    await db.insert(inquiries).values({ ...values, productId: product?.id ?? null });
+    return done();
+  }
+}
+
+const [site, product, page] = await Promise.all([
+  getSettings(),
+  findProduct(productSlug),
+  db.query.pages.findFirst({ where: eq(pages.slug, 'contact') }),
+]);
+const title = page?.title ?? t.contact;
+const items = [
+  { label: t.phone, value: site.phone, href: `tel:${site.phone.replace(/[^\d+]/g, '')}` },
+  { label: t.email, value: site.email, href: `mailto:${site.email}` },
+  { label: t.address, value: site.address },
+  { label: t.hours, value: site.hours },
+].filter((item) => item.value);
+const contactText = items.map((item) => `${item.label}${t.colon}${item.value}`).join(t.comma);
+---
+
+<Site {title} imageKey={page?.imageKey} description={describe(page?.summary, contactText && t.contactSummary(site.siteName, contactText))} {site}>
+  <div class="wrap py-10 md:py-16">
+    <h1 class="page-title">{title}</h1>
+    {page?.summary && <p class="mt-4 max-w-prose text-lg leading-8 whitespace-pre-line text-muted">{page.summary}</p>}
+    <div class:list={['mt-8 grid items-start gap-12', items.length > 0 && 'md:grid-cols-2']}>
+      {items.length > 0 && (
+        <dl class="divide-y divide-line border-y border-line">
+          {items.map((item) => (
+            <div class="grid gap-1 py-5 sm:grid-cols-[6rem_1fr]">
+              <dt class="text-muted">{item.label}</dt>
+              <dd class="text-lg font-medium break-words">
+                {item.href ? <a class="hover:text-brand hover:underline" href={item.href}>{item.value}</a> : item.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div class="w-full max-w-2xl">
+        <InquiryForm {values} {error} {product} sent={url.searchParams.has('sent') && !error} />
+      </div>
+    </div>
+    {page?.imageKey && <img src={mediaUrl(page.imageKey)} alt="" loading="lazy" class="mt-14 w-full max-w-3xl rounded-md" />}
+    {page?.content && <div class="rich site-rich mt-14 max-w-3xl" set:html={page.content} />}
+  </div>
+</Site>

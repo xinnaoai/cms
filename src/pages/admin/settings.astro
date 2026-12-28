@@ -1,0 +1,88 @@
+---
+import ImagePicker from '@/components/ImagePicker.astro';
+import Notice from '@/components/Notice.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field } from '@/lib/admin';
+import { isMediaKey } from '@/lib/media';
+import { getSettings, saveSettings } from '@/lib/site';
+
+let values = await getSettings();
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const image = (name: string) => {
+    const key = field(form, name);
+    return isMediaKey(key) ? key : '';
+  };
+  const input = {
+    siteName: field(form, 'siteName', 60),
+    logoKey: image('logoKey'),
+    tagline: field(form, 'tagline', 60),
+    intro: field(form, 'intro', 300),
+    heroKey: image('heroKey'),
+    phone: field(form, 'phone', 50),
+    email: field(form, 'email', 100),
+    address: field(form, 'address'),
+    hours: field(form, 'hours', 100),
+  };
+  values = { ...values, ...input };
+  if (!values.siteName) error = '请填写公司名称。';
+  else if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) error = '邮箱格式不正确。';
+  else {
+    await saveSettings(input);
+    return Astro.redirect('/admin/settings?done=saved', 303);
+  }
+  Astro.response.status = 422;
+}
+const contacts = [
+  { name: 'phone', label: '电话', max: 50, value: values.phone },
+  { name: 'email', label: '邮箱', max: 100, value: values.email },
+  { name: 'address', label: '地址', max: 200, value: values.address },
+  { name: 'hours', label: '工作时间', max: 100, value: values.hours },
+];
+---
+
+<Admin title="站点设置">
+  <Notice {error} />
+  <form method="post" data-guard={error ? 'dirty' : ''} class="max-w-3xl space-y-6">
+    <section class="panel space-y-4 p-4">
+      <h2 class="font-semibold">公司</h2>
+      <div>
+        <label class="label" for="siteName">公司名称</label>
+        <input id="siteName" name="siteName" value={values.siteName} required maxlength="60" class="input" />
+      </div>
+      <div class="max-w-56">
+        <ImagePicker name="logoKey" label="Logo" images={values.logoKey ? [{ key: values.logoKey }] : []} />
+      </div>
+    </section>
+    <section class="panel space-y-4 p-4">
+      <h2 class="font-semibold">首页</h2>
+      <div>
+        <label class="label" for="tagline">主标题</label>
+        <input id="tagline" name="tagline" value={values.tagline} maxlength="60" class="input" />
+        <p class="hint">用一句话说明公司做什么，留空时显示公司名称</p>
+      </div>
+      <div>
+        <label class="label" for="intro">简介</label>
+        <textarea id="intro" name="intro" rows="3" maxlength="300" class="input" set:text={values.intro} />
+      </div>
+      <div class="max-w-sm">
+        <ImagePicker name="heroKey" label="首页大图" images={values.heroKey ? [{ key: values.heroKey }] : []} />
+      </div>
+    </section>
+    <section class="panel p-4">
+      <h2 class="font-semibold">联系方式</h2>
+      <p class="hint mb-4">显示在联系我们页和页脚，留空的项目不会显示</p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        {contacts.map((c) => (
+          <div>
+            <label class="label" for={c.name}>{c.label}</label>
+            <input id={c.name} name={c.name} value={c.value} maxlength={c.max} class="input" />
+          </div>
+        ))}
+      </div>
+    </section>
+    <button class="btn btn-primary">保存</button>
+  </form>
+</Admin>

@@ -1,0 +1,8 @@
+---
+import PostArchive from '@/components/site/PostArchive.astro';
+import { publicCategories } from '@/lib/site';
+
+const categories = await publicCategories('post');
+---
+
+<PostArchive {categories} />

@@ -1,0 +1,27 @@
+---
+import { mediaUrl } from '@/lib/media';
+import { formatDay } from '@/lib/site';
+
+interface Props {
+  posts: { title: string; slug: string; summary: string; coverKey: string | null; publishedAt: Date | null }[];
+  heading?: 'h2' | 'h3';
+}
+const { posts, heading: Heading = 'h2' } = Astro.props;
+---
+
+<ul class="divide-y divide-line">
+  {posts.map((post) => (
+    <li>
+      <a href={`/posts/${post.slug}`} class="group flex items-start gap-5 py-6 md:gap-8">
+        <div class="min-w-0 flex-1">
+          <Heading class="text-lg font-medium group-hover:text-brand group-hover:underline">{post.title}</Heading>
+          {post.summary && <p class="mt-2 line-clamp-2 max-w-prose leading-7 text-muted">{post.summary}</p>}
+          <time datetime={post.publishedAt?.toISOString()} class="mt-2 block text-sm text-muted">{formatDay(post.publishedAt)}</time>
+        </div>
+        {post.coverKey && (
+          <img src={mediaUrl(post.coverKey)} alt="" loading="lazy" class="aspect-4/3 w-28 shrink-0 rounded-md bg-canvas object-cover md:w-52" />
+        )}
+      </a>
+    </li>
+  ))}
+</ul>

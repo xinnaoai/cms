@@ -1,0 +1,108 @@
+---
+import { eq } from 'drizzle-orm';
+import { db, pages } from '@/db';
+import ImagePicker from '@/components/ImagePicker.astro';
+import Notice from '@/components/Notice.astro';
+import PublishPanel from '@/components/PublishPanel.astro';
+import RichEditor from '@/components/RichEditor.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field, intField, makeSlug, parseId, saveWithSlug, statusField } from '@/lib/admin';
+import { cleanHtml } from '@/lib/html';
+import { isMediaKey } from '@/lib/media';
+import { BUILTIN_PAGES } from '@/lib/site';
+
+// 这些网址已被网站自己的页面占用
+const RESERVED = ['admin', 'products', 'posts', 'media', '404', '500', 'index', 'cdn-cgi'];
+
+const isNew = Astro.params.id === 'new';
+let id = parseId(Astro.params.id);
+const existing = id ? await db.query.pages.findFirst({ where: eq(pages.id, id) }) : undefined;
+if (!isNew && !existing) return new Response('单页不存在', { status: 404 });
+const builtin = existing !== undefined && BUILTIN_PAGES.includes(existing.slug);
+
+let values: Omit<typeof pages.$inferSelect, 'id' | 'createdAt' | 'updatedAt'> = existing ?? {
+  title: '', slug: '', summary: '', content: '', imageKey: null, status: 'draft', inNav: false, sort: 50,
+};
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  // 删除按钮在单页列表里，提交到这个地址
+  if (form.get('intent') === 'delete' && id) {
+    if (builtin) return new Response('网站自带的页面不能删除', { status: 403 });
+    await db.delete(pages).where(eq(pages.id, id));
+    return Astro.redirect('/admin/pages?done=deleted', 303);
+  }
+
+  const imageKey = field(form, 'image');
+  const input = {
+    title: field(form, 'title'),
+    slug: builtin ? existing.slug : field(form, 'slug', 100),
+    summary: field(form, 'summary', 500),
+    content: cleanHtml(field(form, 'content', 500_000)),
+    imageKey: isMediaKey(imageKey) ? imageKey : null,
+    status: builtin ? ('published' as const) : statusField(form),
+    inNav: form.get('inNav') === 'on',
+    sort: intField(form, 'sort'),
+  };
+
+  if (!input.title) {
+    error = '请填写标题。';
+  } else if (RESERVED.includes(makeSlug(input.slug, input.title))) {
+    error = '这个页面地址是网站自带页面在用的，请换一个。';
+  } else {
+    const saved = await saveWithSlug(input.slug, input.title, async (slug) => {
+      const row = { ...input, slug };
+      if (id) await db.update(pages).set(row).where(eq(pages.id, id));
+      else [{ id }] = await db.insert(pages).values(row).returning({ id: pages.id });
+    });
+    if (saved) return Astro.redirect(`/admin/pages/${id}?done=saved`, 303);
+    error = '这个页面地址已被其他单页使用，请换一个。';
+  }
+  values = { ...values, ...input };
+  Astro.response.status = 422;
+}
+---
+
+<Admin title={isNew ? '新建单页' : '编辑单页'}>
+  <div slot="actions" class="flex gap-2">
+    {existing?.status === 'published' && <a class="btn" href={`/${existing.slug}`} target="_blank">查看页面</a>}
+    <a class="btn" href="/admin/pages">返回列表</a>
+  </div>
+  <Notice {error} />
+  <form method="post" action={Astro.url.pathname} data-guard={error ? 'dirty' : ''} class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div class="space-y-6">
+      <section class="panel space-y-4 p-4">
+        <div>
+          <label class="label" for="title">标题</label>
+          <input id="title" name="title" value={values.title} required maxlength="200" class="input" />
+        </div>
+        <div>
+          <label class="label" for="summary">描述</label>
+          <textarea id="summary" name="summary" rows="3" maxlength="500" class="input" set:text={values.summary} />
+        </div>
+        {existing?.slug === 'contact' && (
+          <p class="hint">电话、邮箱、地址和工作时间在<a class="underline" href="/admin/settings">站点设置</a>里修改。正文显示在联系方式和留言表单下方，可以写交通路线等，也可以留空。</p>
+        )}
+        <RichEditor name="content" value={values.content} />
+      </section>
+    </div>
+    <div class="space-y-6">
+      <PublishPanel status={values.status} slug={values.slug} locked={builtin} slugLabel="页面地址" slugHint="例如填 service，网址就是 /service。" />
+      <section class="panel space-y-4 p-4">
+        <label class="flex items-center gap-2 font-medium">
+          <input type="checkbox" name="inNav" checked={values.inNav} class="size-4 accent-brand" />
+          显示在导航
+        </label>
+        <div>
+          <label class="label" for="sort">导航排序</label>
+          <input id="sort" name="sort" type="number" step="1" value={values.sort} class="input" />
+          <p class="hint">数字越小越靠前，都排在首页、产品、文章之后。默认 /about 是 10，/contact 是 100。导航里显示的文字就是标题，建议简短。</p>
+        </div>
+      </section>
+      <section class="panel p-4">
+        <ImagePicker name="image" label="图片" images={values.imageKey ? [{ key: values.imageKey }] : []} />
+      </section>
+    </div>
+  </form>
+</Admin>

@@ -1,0 +1,46 @@
+---
+import { count, desc, eq } from 'drizzle-orm';
+import { db, posts, products } from '@/db';
+import StatusBadge from '@/components/StatusBadge.astro';
+import Admin from '@/layouts/Admin.astro';
+import { formatDate } from '@/lib/admin';
+
+const [postTotal, postLive, productTotal, productLive, recentPosts, recentProducts] = await db.batch([
+  db.select({ n: count() }).from(posts),
+  db.select({ n: count() }).from(posts).where(eq(posts.status, 'published')),
+  db.select({ n: count() }).from(products),
+  db.select({ n: count() }).from(products).where(eq(products.status, 'published')),
+  db.select({ id: posts.id, title: posts.title, status: posts.status, updatedAt: posts.updatedAt }).from(posts).orderBy(desc(posts.updatedAt)).limit(5),
+  db.select({ id: products.id, title: products.name, status: products.status, updatedAt: products.updatedAt }).from(products).orderBy(desc(products.updatedAt)).limit(5),
+]);
+const sections = [
+  { label: '文章', unit: '篇', path: '/admin/posts', total: postTotal[0].n, live: postLive[0].n, rows: recentPosts },
+  { label: '产品', unit: '个', path: '/admin/products', total: productTotal[0].n, live: productLive[0].n, rows: recentProducts },
+];
+---
+
+<Admin title="概览">
+  <div class="grid items-start gap-6 lg:grid-cols-2">
+    {sections.map((s) => (
+      <section class="panel">
+        <header class="flex items-center justify-between gap-3 border-b border-line p-4">
+          <div>
+            <h2 class="font-semibold">{s.label}</h2>
+            <p class="text-muted">共 {s.total} {s.unit}，已发布 {s.live} {s.unit}</p>
+          </div>
+          <a class="btn" href={`${s.path}/new`}>新建{s.label}</a>
+        </header>
+        {s.rows.length === 0 && <p class="p-4 text-muted">还没有{s.label}。</p>}
+        <ul class="divide-y divide-line">
+          {s.rows.map((row) => (
+            <li class="flex items-center gap-3 px-4 py-3">
+              <a class="min-w-0 flex-1 truncate hover:underline" href={`${s.path}/${row.id}`}>{row.title}</a>
+              <StatusBadge status={row.status} />
+              <time class="text-xs whitespace-nowrap text-muted">{formatDate(row.updatedAt)}</time>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Admin>

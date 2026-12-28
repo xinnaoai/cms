@@ -1,0 +1,23 @@
+---
+import { and, eq } from 'drizzle-orm';
+import { db, pages } from '@/db';
+import Site from '@/layouts/Site.astro';
+import { mediaUrl } from '@/lib/media';
+import { describe } from '@/lib/seo';
+import { getSettings } from '@/lib/site';
+
+const page = await db.query.pages.findFirst({
+  where: and(eq(pages.slug, Astro.params.slug ?? ''), eq(pages.status, 'published')),
+});
+if (!page) return Astro.rewrite('/404');
+const site = await getSettings();
+---
+
+<Site title={page.title} description={describe(page.summary, page.content)} imageKey={page.imageKey} {site}>
+  <article class="mx-auto max-w-3xl px-5 py-10 md:py-16">
+    <h1 class="page-title leading-snug md:leading-snug">{page.title}</h1>
+    {page.summary && <p class="mt-4 text-lg leading-8 whitespace-pre-line text-muted">{page.summary}</p>}
+    {page.imageKey && <img src={mediaUrl(page.imageKey)} alt="" class="mt-8 w-full rounded-md" />}
+    {page.content && <div class="rich site-rich mt-8" set:html={page.content} />}
+  </article>
+</Site>

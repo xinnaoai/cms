@@ -1,0 +1,18 @@
+---
+import { and, eq } from 'drizzle-orm';
+import { db, posts } from '@/db';
+import PostDetail from '@/components/site/PostDetail.astro';
+import PostArchive from '@/components/site/PostArchive.astro';
+import { publicCategories, publishedPosts } from '@/lib/site';
+
+// /posts/xxx 可能是分类，也可能是文章。后台保存时会检查，两者不会重名
+const slug = Astro.params.slug ?? '';
+const [categories, post] = await Promise.all([
+  publicCategories('post'),
+  db.query.posts.findFirst({ where: and(eq(posts.slug, slug), publishedPosts()) }),
+]);
+const category = categories.find((c) => c.slug === slug);
+if (!category && !post) return Astro.rewrite('/404');
+---
+
+{category ? <PostArchive {categories} {category} /> : <PostDetail post={post!} />}

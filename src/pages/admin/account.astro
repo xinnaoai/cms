@@ -1,0 +1,79 @@
+---
+import { eq } from 'drizzle-orm';
+import { admins, db, sessions } from '@/db';
+import Notice from '@/components/Notice.astro';
+import Admin from '@/layouts/Admin.astro';
+import { field, isUniqueError } from '@/lib/admin';
+import { attemptKeys, clearAttempts, startSession, takeAttempt, waitMessage } from '@/lib/auth';
+import { hashPassword, normalizeUsername, passwordError, usernameError, verifyPassword } from '@/lib/password';
+
+const me = Astro.locals.admin!;
+let username = me.username;
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const password = (name: string) => String(form.get(name) ?? '');
+  const newPassword = password('newPassword');
+  username = normalizeUsername(field(form, 'username', 100));
+
+  error =
+    usernameError(username) ||
+    (newPassword && passwordError(newPassword, username)) ||
+    (newPassword !== password('confirmPassword') ? '两次输入的新密码不一致。' : '');
+
+  if (!error) {
+    const key = attemptKeys.account(me.id);
+    const wait = await takeAttempt('account', key);
+    const [admin] = wait ? [] : await db.select().from(admins).where(eq(admins.id, me.id));
+    if (wait) error = waitMessage(wait);
+    else if (!(await verifyPassword(password('currentPassword').slice(0, 128), admin?.passwordHash))) error = '当前密码不正确。';
+    else {
+      await clearAttempts(key);
+      const passwordHash = newPassword ? await hashPassword(newPassword) : admin.passwordHash;
+      try {
+        // 同时退出所有设备，再给当前设备换一个新会话
+        await db.batch([
+          db.update(admins).set({ username, passwordHash }).where(eq(admins.id, me.id)),
+          db.delete(sessions).where(eq(sessions.adminId, me.id)),
+        ]);
+        await startSession(Astro.cookies, me.id);
+        return Astro.redirect('/admin/account?done=saved', 303);
+      } catch (e) {
+        if (!isUniqueError(e)) throw e;
+        error = '这个账号已被使用，请换一个。';
+      }
+    }
+  }
+  Astro.response.status = 422;
+}
+---
+
+<Admin title="账号">
+  <Notice {error} />
+  <form method="post" class="panel max-w-lg space-y-4 p-5">
+    <div>
+      <label class="label" for="username">账号</label>
+      <input id="username" name="username" value={username} required minlength="3" maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false" class="input" />
+      <p class="hint">3 到 50 位，可用字母、数字和 . _ @ -，不区分大小写</p>
+    </div>
+    <div>
+      <label class="label" for="newPassword">新密码</label>
+      <input id="newPassword" name="newPassword" type="password" minlength="10" maxlength="128" autocomplete="new-password" class="input" />
+      <p class="hint">至少 10 位。不修改密码就留空</p>
+    </div>
+    <div>
+      <label class="label" for="confirmPassword">再次输入新密码</label>
+      <input id="confirmPassword" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" class="input" />
+    </div>
+    <div class="border-t border-line pt-4">
+      <label class="label" for="currentPassword">当前密码</label>
+      <input id="currentPassword" name="currentPassword" type="password" required maxlength="128" autocomplete="current-password" class="input" />
+      <p class="hint">保存前需要确认身份。保存后，其他设备会退出登录</p>
+    </div>
+    <button class="btn btn-primary">保存</button>
+  </form>
+  <form method="post" action="/admin/logout" class="mt-6">
+    <button class="btn">退出登录</button>
+  </form>
+</Admin>

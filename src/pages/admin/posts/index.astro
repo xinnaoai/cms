@@ -1,0 +1,63 @@
+---
+import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { categories, db, posts } from '@/db';
+import ListFilter from '@/components/ListFilter.astro';
+import Notice from '@/components/Notice.astro';
+import Pager from '@/components/Pager.astro';
+import RowActions from '@/components/RowActions.astro';
+import StatusBadge from '@/components/StatusBadge.astro';
+import Admin from '@/layouts/Admin.astro';
+import { formatDate, PAGE_SIZE, parsePage } from '@/lib/admin';
+
+const params = Astro.url.searchParams;
+const q = (params.get('q') ?? '').trim().slice(0, 100);
+const status = params.get('status') ?? '';
+const page = parsePage(params.get('page'));
+
+// 用 instr 而不是 LIKE：D1 的 LIKE 模式最长 50 字节，中文很容易超
+const where = and(
+  q ? sql`instr(lower(${posts.title}), lower(${q})) > 0` : undefined,
+  status === 'draft' || status === 'published' ? eq(posts.status, status) : undefined,
+);
+const [rows, [{ total }]] = await db.batch([
+  db
+    .select({ id: posts.id, title: posts.title, slug: posts.slug, status: posts.status, updatedAt: posts.updatedAt, category: categories.name })
+    .from(posts)
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(where)
+    .orderBy(desc(posts.id))
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE),
+  db.select({ total: count() }).from(posts).where(where),
+]);
+---
+
+<Admin title="文章">
+  <a slot="actions" class="btn btn-primary" href="/admin/posts/new">新建文章</a>
+  <Notice />
+  <ListFilter {q} {status} placeholder="搜索标题" />
+  <div class="panel overflow-x-auto">
+    {rows.length === 0 ? (
+      <p class="p-8 text-center text-muted">{where ? '没有符合条件的文章。' : '还没有文章，点右上角新建第一篇。'}</p>
+    ) : (
+      <table class="table">
+        <thead><tr><th>标题</th><th>分类</th><th>状态</th><th>更新时间</th><th class="col-actions">操作</th></tr></thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr>
+              <td class="min-w-56">
+                <a class="font-medium hover:underline" href={`/admin/posts/${row.id}`}>{row.title}</a>
+                <p class="text-xs text-muted">{row.slug}</p>
+              </td>
+              <td class="whitespace-nowrap">{row.category ?? '未分类'}</td>
+              <td><StatusBadge status={row.status} /></td>
+              <td class="whitespace-nowrap text-muted">{formatDate(row.updatedAt)}</td>
+              <td class="col-actions"><RowActions href={`/admin/posts/${row.id}`} name={row.title} confirm={`确定删除文章“${row.title}”？删除后无法恢复。`} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </div>
+  <Pager {page} {total} />
+</Admin>

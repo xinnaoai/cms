@@ -1,0 +1,107 @@
+---
+import { t } from '@/i18n';
+import '@/styles/site.css';
+import { SOCIALS, themeStyle } from '@/lib/appearance';
+import { mediaUrl } from '@/lib/media';
+import { jsonLd, siteOrigin } from '@/lib/seo';
+import { navPages, type SiteSettings } from '@/lib/site';
+
+interface Props {
+  /** 首页不填，只显示公司名称 */
+  title?: string;
+  site: SiteSettings;
+  description?: string;
+  /** 分享时显示的图片，默认用首页大图 */
+  imageKey?: string | null;
+  type?: 'website' | 'article';
+  /** schema.org 结构化数据 */
+  schema?: object[];
+  noindex?: boolean;
+}
+const { title, site, description, imageKey, type = 'website', schema, noindex } = Astro.props;
+const name = site.siteName || t.companyName;
+const path = Astro.url.pathname;
+const fullTitle = title ? `${title} - ${name}` : site.tagline ? `${name} - ${site.tagline}` : name;
+
+// 规范网址只保留页码，避免带统计参数的链接被当成重复页面
+const origin = siteOrigin(Astro.url);
+const pageParam = Astro.url.searchParams.get('page');
+const canonical = origin + (path.replace(/\/+$/, '') || '/') + (pageParam && pageParam !== '1' ? `?page=${encodeURIComponent(pageParam)}` : '');
+const shareKey = imageKey || site.heroKey || site.logoKey;
+const nav = [
+  { href: '/', label: t.home },
+  { href: '/products', label: t.products },
+  { href: '/posts', label: t.posts },
+  // 后台勾选了「显示在导航」的单页，包括关于我们和联系我们
+  ...(await navPages()).map((page) => ({ href: `/${page.slug}`, label: page.title })),
+];
+const socials = SOCIALS.filter(({ key }) => site[key]);
+const isActive = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
+---
+
+<!doctype html>
+<html lang={t.lang} style={themeStyle(site.brandColor, site.font)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta property="og:site_name" content={name} />
+    <meta property="og:title" content={title || fullTitle} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:type" content={type} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={t.ogLocale} />
+    {shareKey && <meta property="og:image" content={origin + mediaUrl(shareKey)} />}
+    <meta name="twitter:card" content={shareKey ? 'summary_large_image' : 'summary'} />
+    {schema && <script is:inline type="application/ld+json" set:html={jsonLd(schema)} />}
+  </head>
+  <body class="flex min-h-screen flex-col">
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-white focus:p-3">{t.skipToContent}</a>
+    <header class="border-b border-line">
+      <div class="wrap flex flex-col gap-x-8 md:flex-row md:items-center md:justify-between">
+        <a href="/" class="flex shrink-0 items-center gap-3 pt-4 text-lg font-semibold md:py-5">
+          {site.logoKey && <img src={mediaUrl(site.logoKey)} alt="" class="h-9 w-auto max-w-32 object-contain" />}
+          <span>{name}</span>
+        </a>
+        <nav aria-label={t.mainNav} class="-mx-5 flex overflow-x-auto px-3 md:mx-0 md:px-0">
+          {nav.map(({ href, label }) => (
+            <a
+              href={href}
+              aria-current={isActive(href) ? 'page' : undefined}
+              class:list={[
+                'border-b-2 px-2 py-3 whitespace-nowrap md:px-4 md:py-6',
+                isActive(href) ? 'border-brand font-medium text-brand' : 'border-transparent hover:text-brand',
+              ]}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="flex-1"><slot /></main>
+    <footer class="bg-brand-dark text-white">
+      <div class="wrap grid gap-8 py-10 md:grid-cols-[1fr_auto]">
+        <div>
+          <p class="text-lg font-semibold">{name}</p>
+          <address class="mt-3 space-y-1 text-sm text-white/80 not-italic">
+            {site.phone && <p>{t.phone}{t.colon}<a class="hover:underline" href={`tel:${site.phone.replace(/[^\d+]/g, '')}`}>{site.phone}</a></p>}
+            {site.email && <p>{t.email}{t.colon}<a class="hover:underline" href={`mailto:${site.email}`}>{site.email}</a></p>}
+            {site.address && <p>{t.address}{t.colon}{site.address}</p>}
+          </address>
+        </div>
+        <nav aria-label={t.footerNav} class="flex flex-wrap content-start gap-x-6 gap-y-2 text-sm text-white/80">
+          {nav.map(({ href, label }) => <a class="hover:underline" href={href}>{label}</a>)}
+        </nav>
+        {socials.length > 0 && (
+          <ul aria-label={t.social} class="flex flex-wrap gap-x-6 gap-y-2 border-t border-white/20 pt-6 text-sm text-white/80 md:col-span-2">
+            {socials.map(({ key, label }) => <li><a class="hover:underline" href={site[key]} target="_blank" rel="noopener">{label}</a></li>)}
+          </ul>
+        )}
+      </div>
+      <p class="wrap pb-6 text-xs text-white/70">© {new Date().getFullYear()} {name}</p>
+    </footer>
+  </body>
+</html>

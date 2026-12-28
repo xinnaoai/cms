@@ -1,0 +1,23 @@
+---
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+---
+
+<details class="panel p-4" open={Boolean(title || description)}>
+  <summary class="cursor-pointer font-medium">搜索引擎设置</summary>
+  <div class="mt-4 space-y-4">
+    <div>
+      <label class="label" for="seoTitle">标题</label>
+      <input id="seoTitle" name="seoTitle" value={title} maxlength="200" class="input" />
+      <p class="hint">留空时使用正文标题</p>
+    </div>
+    <div>
+      <label class="label" for="seoDescription">描述</label>
+      <textarea id="seoDescription" name="seoDescription" maxlength="500" rows="3" class="input" set:text={description} />
+      <p class="hint">留空时使用摘要</p>
+    </div>
+  </div>
+</details>

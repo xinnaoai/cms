@@ -1,0 +1,32 @@
+{
+  "name": "cms",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "check": "cf workers types && astro check",
+    "admin:set": "node --experimental-strip-types --no-warnings scripts/set-admin.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local --mode development",
+    "deploy": "cf deploy"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^15.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.3",
+    "drizzle-orm": "^0.45.4",
+    "sanitize-html": "^2.19.0",
+    "tailwindcss": "^4.3.5",
+    "tinymce": "^8.12.0",
+    "tinymce-i18n": "^26.12.21"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/sanitize-html": "^2.16.2",
+    "cf": "^1.4.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^6.0.3"
+  }
+}

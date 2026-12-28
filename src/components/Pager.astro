@@ -1,0 +1,32 @@
+---
+import type { Messages } from '@/i18n/en';
+import { zh } from '@/i18n/zh';
+import { PAGE_SIZE } from '@/lib/admin';
+
+interface Props {
+  page: number;
+  total: number;
+  size?: number;
+  /** 前台传入站点语言的文字，后台用默认的中文 */
+  labels?: Messages['pager'];
+}
+const { page, total, size = PAGE_SIZE, labels = zh.pager } = Astro.props;
+const pages = Math.max(1, Math.ceil(total / size));
+const link = (target: number) => {
+  const params = new URLSearchParams(Astro.url.searchParams);
+  params.delete('done');
+  params.set('page', String(target));
+  return `?${params}`;
+};
+---
+
+<div class="mt-6 flex items-center justify-between text-muted">
+  <p>{labels.total(total)}</p>
+  {(pages > 1 || page > 1) && (
+    <nav aria-label={labels.label} class="flex items-center gap-3">
+      {page > 1 && <a class="btn" href={link(Math.min(page - 1, pages))}>{labels.previous}</a>}
+      <span>{page} / {pages}</span>
+      {page < pages && <a class="btn" href={link(page + 1)}>{labels.next}</a>}
+    </nav>
+  )}
+</div>

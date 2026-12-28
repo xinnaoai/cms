@@ -1,0 +1,7 @@
+---
+const { status } = Astro.props as { status: 'draft' | 'published' };
+---
+
+<span class:list={['inline-block rounded px-2 py-0.5 text-xs whitespace-nowrap', status === 'published' ? 'bg-brand/10 text-brand-dark' : 'bg-canvas text-muted']}>
+  {status === 'published' ? '已发布' : '草稿'}
+</span>

@@ -1,0 +1,23 @@
+---
+interface Props {
+  name: string;
+  url?: string;
+  value?: string;
+  alt?: string;
+  altName?: string;
+  movable: boolean;
+}
+const { name, url, value = '', alt = '', altName, movable } = Astro.props;
+---
+
+<li class="overflow-hidden rounded-md border border-line bg-white">
+  <img src={url} alt="" class="aspect-4/3 w-full bg-canvas object-contain" />
+  <input type="hidden" data-key name={name} value={value} />
+  {altName && (
+    <input name={altName} value={alt} maxlength="200" placeholder="图片说明" aria-label="图片说明" class="w-full border-t border-line px-2 py-1.5 text-xs" />
+  )}
+  <div class="flex justify-between border-t border-line p-1">
+    {movable ? <button type="button" data-action="up" class="rounded px-2 py-1 text-xs hover:bg-canvas">前移</button> : <span />}
+    <button type="button" data-action="remove" class="rounded px-2 py-1 text-xs text-danger hover:bg-canvas">移除</button>
+  </div>
+</li>

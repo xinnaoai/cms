@@ -1,0 +1,84 @@
+---
+import '@/styles/admin.css';
+import { eq } from 'drizzle-orm';
+import { db, inquiries } from '@/db';
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+const path = Astro.url.pathname;
+const unread = await db.$count(inquiries, eq(inquiries.isRead, false));
+const nav = [
+  { href: '/admin', label: '概览' },
+  { href: '/admin/product-categories', label: '产品分类' },
+  { href: '/admin/products', label: '产品' },
+  { href: '/admin/categories', label: '文章分类' },
+  { href: '/admin/posts', label: '文章' },
+  { href: '/admin/pages', label: '单页' },
+  { href: '/admin/inquiries', label: '留言', badge: unread },
+  { href: '/admin/settings', label: '站点设置' },
+  { href: '/admin/appearance', label: '外观' },
+  { href: '/admin/account', label: '账号' },
+];
+const isActive = (href: string) =>
+  href === '/admin' ? /^\/admin\/?$/.test(path) : path.startsWith(href);
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} - 网站后台</title>
+  </head>
+  <body class="min-h-screen md:grid md:grid-cols-[13rem_minmax(0,1fr)]">
+    <aside class="border-b border-line bg-white md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r md:border-b-0">
+      <p class="flex items-baseline justify-between px-5 pt-4 md:py-5">
+        <span class="text-base font-semibold">网站后台</span>
+        <a class="text-xs text-muted underline" href="/" target="_blank">查看网站</a>
+      </p>
+      <nav aria-label="后台导航" class="flex gap-1 overflow-x-auto p-3 md:flex-col md:pt-0">
+        {nav.map(({ href, label, badge }) => (
+          <a
+            href={href}
+            aria-current={isActive(href) ? 'page' : undefined}
+            class:list={[
+              'rounded-md px-3 py-2 whitespace-nowrap',
+              isActive(href) ? 'bg-brand/10 font-medium text-brand-dark' : 'hover:bg-canvas',
+            ]}
+          >
+            {label}
+            {badge ? <span class="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-xs text-white" aria-label={`${badge} 条未读`}>{badge > 99 ? '99+' : badge}</span> : null}
+          </a>
+        ))}
+      </nav>
+      <div class="mt-auto hidden border-t border-line px-5 py-4 text-xs text-muted md:block">
+        <p class="truncate" title={Astro.locals.admin?.username}>{Astro.locals.admin?.username}</p>
+        <form method="post" action="/admin/logout"><button class="mt-1 underline">退出登录</button></form>
+      </div>
+    </aside>
+    <main class="mx-auto w-full max-w-6xl p-4 md:p-8">
+      <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-xl font-semibold">{title}</h1>
+        <slot name="actions" />
+      </header>
+      <slot />
+    </main>
+    <dialog id="delete-dialog" aria-labelledby="delete-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-line bg-white p-5 backdrop:bg-black/40">
+      <form method="dialog">
+        <h2 id="delete-title" class="text-base font-semibold">确认删除</h2>
+        <p data-message class="mt-2 break-words text-muted"></p>
+        <label class="mt-4 mb-1.5 block" for="delete-word">请输入 <strong>delete</strong> 确认删除</label>
+        <input id="delete-word" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus />
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" class="btn" data-cancel>取消</button>
+          <button type="submit" class="btn btn-danger" disabled>删除</button>
+        </div>
+      </form>
+    </dialog>
+    <script>
+      import '@/scripts/forms';
+    </script>
+  </body>
+</html>

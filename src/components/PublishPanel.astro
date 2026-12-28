@@ -1,0 +1,37 @@
+---
+interface Props {
+  status: 'draft' | 'published';
+  slug: string;
+  slugLabel?: string;
+  slugHint?: string;
+  /** 网站自带的页面：始终发布，地址不能改 */
+  locked?: boolean;
+  categoryId?: number | null;
+  /** 不传则没有分类选项（单页） */
+  categories?: { id: number; name: string }[];
+}
+const { status, slug, slugLabel = '网址标识', slugHint = '', locked = false, categoryId, categories } = Astro.props;
+---
+
+<section class="panel space-y-4 p-4">
+  {!locked && <div>
+    <label class="label" for="status">状态</label>
+    <select id="status" name="status" class="input">
+      <option value="draft">草稿</option>
+      <option value="published" selected={status === 'published'}>发布</option>
+    </select>
+  </div>}
+  {categories && <div>
+    <label class="label" for="categoryId">分类</label>
+    <select id="categoryId" name="categoryId" class="input">
+      <option value="">未分类</option>
+      {categories.map((c) => <option value={c.id} selected={c.id === categoryId}>{c.name}</option>)}
+    </select>
+  </div>}
+  <div>
+    <label class="label" for="slug">{slugLabel}</label>
+    <input id="slug" name="slug" value={slug} maxlength="100" class:list={['input', locked && 'bg-canvas text-muted']} placeholder="自动生成" readonly={locked} />
+    <p class="hint">{locked ? '网站自带的页面，地址不能修改。' : `${slugHint}只用小写字母、数字和连字符。发布后尽量不要改，否则旧链接会失效。`}</p>
+  </div>
+  <button class="btn btn-primary w-full">保存</button>
+</section>
