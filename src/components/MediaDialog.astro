@@ -1,0 +1,26 @@
+<dialog id="media-dialog" aria-labelledby="media-title" class="m-auto h-[min(44rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] max-w-4xl rounded-lg border border-line bg-white backdrop:bg-black/40">
+  <div class="flex h-full flex-col">
+    <form data-search class="flex flex-wrap items-center gap-2 border-b border-line p-4">
+      <h2 id="media-title" class="mr-auto text-base font-semibold">从图片库选择</h2>
+      <input type="search" name="q" placeholder="搜索文件名或产品、文章名" aria-label="搜索图片" class="input max-w-64" />
+      <button class="btn">搜索</button>
+    </form>
+    <div class="min-h-0 flex-1 overflow-y-auto p-4">
+      <ul data-grid class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5"></ul>
+      <p data-state role="status" class="py-6 text-center text-muted"></p>
+      <p class="text-center"><button type="button" data-more class="btn" hidden>加载更多</button></p>
+    </div>
+    <div class="flex items-center justify-end gap-2 border-t border-line p-4">
+      <button type="button" data-cancel class="btn">取消</button>
+      <button type="button" data-use class="btn btn-primary" disabled>使用选中的图片</button>
+    </div>
+  </div>
+  <template>
+    <li>
+      <button type="button" aria-pressed="false" class="block w-full overflow-hidden rounded-md border border-line text-left aria-pressed:border-brand aria-pressed:ring-2 aria-pressed:ring-brand">
+        <img alt="" loading="lazy" class="aspect-4/3 w-full bg-canvas object-contain" />
+        <span class="block truncate border-t border-line px-2 py-1.5 text-xs"></span>
+      </button>
+    </li>
+  </template>
+</dialog>

@@ -3,17 +3,19 @@ import { t } from '@/i18n';
 import { asc, eq } from 'drizzle-orm';
 import { categories, db, productImages, type products } from '@/db';
 import Site from '@/layouts/Site.astro';
-import { mediaUrl } from '@/lib/media';
+import { lazyImages, mediaSrcset, mediaUrl, smallUrl } from '@/lib/media';
 import { breadcrumbs, describe, siteOrigin } from '@/lib/seo';
 import { getSettings } from '@/lib/site';
 
 interface Props {
   product: typeof products.$inferSelect;
+  /** 预览时传入还没保存的图片，不传则从数据库读取 */
+  images?: { key: string; alt: string }[];
 }
-const { product } = Astro.props;
+const { product, images: given } = Astro.props;
 const [site, images, [category]] = await Promise.all([
   getSettings(),
-  db.select().from(productImages).where(eq(productImages.productId, product.id)).orderBy(asc(productImages.sort)),
+  given ?? db.select().from(productImages).where(eq(productImages.productId, product.id)).orderBy(asc(productImages.sort)),
   db.select().from(categories).where(eq(categories.id, product.categoryId ?? 0)),
 ]);
 const schema = [
@@ -42,7 +44,7 @@ const altOf = (image: { alt: string }) => image.alt || product.name;
       <div data-gallery>
         <div class="relative grid aspect-square place-items-center overflow-hidden rounded-md bg-canvas">
           {images.length > 0
-            ? <img data-main src={mediaUrl(images[0].key)} alt={altOf(images[0])} class="absolute inset-0 size-full object-contain" />
+            ? <img data-main src={mediaUrl(images[0].key)} srcset={mediaSrcset(images[0].key)} sizes="(min-width: 768px) 50vw, 100vw" alt={altOf(images[0])} class="absolute inset-0 size-full object-contain" />
             : <span class="text-muted">{t.noImage}</span>}
         </div>
         {images.length > 1 && (
@@ -52,12 +54,13 @@ const altOf = (image: { alt: string }) => image.alt || product.name;
                 <button
                   type="button"
                   data-src={mediaUrl(image.key)}
+                  data-srcset={mediaSrcset(image.key)}
                   data-alt={altOf(image)}
                   aria-label={t.viewImage(i + 1)}
                   aria-pressed={i === 0 ? 'true' : 'false'}
                   class="relative block aspect-square w-full cursor-pointer overflow-hidden rounded border-2 border-transparent bg-canvas aria-pressed:border-brand"
                 >
-                  <img src={mediaUrl(image.key)} alt="" loading="lazy" class="absolute inset-0 size-full object-contain" />
+                  <img src={smallUrl(image.key)} alt="" loading="lazy" class="absolute inset-0 size-full object-contain" />
                 </button>
               </li>
             ))}
@@ -77,7 +80,7 @@ const altOf = (image: { alt: string }) => image.alt || product.name;
     {product.content && (
       <section class="mt-14 border-t border-line pt-10">
         <h2 class="section-title mb-6">{t.productDetails}</h2>
-        <div class="rich site-rich max-w-3xl" set:html={product.content} />
+        <div class="rich site-rich max-w-3xl" set:html={lazyImages(product.content)} />
       </section>
     )}
   </article>
@@ -90,6 +93,7 @@ const altOf = (image: { alt: string }) => image.alt || product.name;
   for (const thumb of thumbs) {
     thumb.addEventListener('click', () => {
       if (!main) return;
+      main.srcset = thumb.dataset.srcset!;
       main.src = thumb.dataset.src!;
       main.alt = thumb.dataset.alt!;
       for (const other of thumbs) other.setAttribute('aria-pressed', String(other === thumb));

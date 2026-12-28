@@ -1,18 +1,22 @@
 ---
-import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import { categories, db, productImages, products } from '@/db';
 import ListFilter from '@/components/ListFilter.astro';
 import Notice from '@/components/Notice.astro';
 import Pager from '@/components/Pager.astro';
 import RowActions from '@/components/RowActions.astro';
-import StatusBadge from '@/components/StatusBadge.astro';
+import SortHandle from '@/components/SortHandle.astro';
+import SortHint from '@/components/SortHint.astro';
+import StatusSwitch from '@/components/StatusSwitch.astro';
 import Admin from '@/layouts/Admin.astro';
-import { formatDate, PAGE_SIZE, parsePage } from '@/lib/admin';
-import { mediaUrl } from '@/lib/media';
+import { formatDate, PAGE_SIZE, parseId, parsePage } from '@/lib/admin';
+import { listCategories } from '@/lib/categories';
+import { smallUrl } from '@/lib/media';
 
 const params = Astro.url.searchParams;
 const q = (params.get('q') ?? '').trim().slice(0, 100);
 const status = params.get('status') ?? '';
+const category = params.get('category') ?? '';
 const page = parsePage(params.get('page'));
 
 const where = and(
@@ -23,11 +27,13 @@ const where = and(
       )
     : undefined,
   status === 'draft' || status === 'published' ? eq(products.status, status) : undefined,
+  category === 'none' ? isNull(products.categoryId) : parseId(category) ? eq(products.categoryId, parseId(category)!) : undefined,
 );
+const allCategories = await listCategories('product');
 const [rows, [{ total }]] = await db.batch([
   db
     .select({
-      id: products.id, name: products.name, model: products.model, sort: products.sort,
+      id: products.id, name: products.name, model: products.model,
       status: products.status, updatedAt: products.updatedAt,
       // 必须起别名：D1 的 batch 按列名返回结果，两个 name 会被合并成一列
       category: sql<string | null>`${categories.name}`.as('category_name'),
@@ -41,25 +47,32 @@ const [rows, [{ total }]] = await db.batch([
     .offset((page - 1) * PAGE_SIZE),
   db.select({ total: count() }).from(products).where(where),
 ]);
+// 删完最后一页时退回前一页
+if (rows.length === 0 && total > 0) {
+  params.set('page', String(Math.ceil(total / PAGE_SIZE)));
+  return Astro.redirect(`${Astro.url.pathname}?${params}`);
+}
 ---
 
 <Admin title="产品">
   <a slot="actions" class="btn btn-primary" href="/admin/products/new">新建产品</a>
   <Notice />
-  <ListFilter {q} {status} placeholder="搜索名称或型号" />
+  <ListFilter {q} {status} {category} categories={allCategories} placeholder="搜索名称或型号" />
+  {rows.length > 1 && <SortHint />}
   <div class="panel overflow-x-auto">
     {rows.length === 0 ? (
       <p class="p-8 text-center text-muted">{where ? '没有符合条件的产品。' : '还没有产品，点右上角新建第一个。'}</p>
     ) : (
       <table class="table">
-        <thead><tr><th>产品</th><th>分类</th><th>排序</th><th>状态</th><th>更新时间</th><th class="col-actions">操作</th></tr></thead>
-        <tbody>
+        <thead><tr><th class="w-px"><span class="sr-only">拖动排序</span></th><th>产品</th><th>分类</th><th>状态</th><th class="lg:max-[1180px]:hidden">更新时间</th><th class="col-actions">操作</th></tr></thead>
+        <tbody data-sortable="products">
           {rows.map((row) => (
-            <tr>
-              <td class="min-w-56">
+            <tr data-id={row.id}>
+              <td class="col-drag"><SortHandle name={row.name} /></td>
+              <td class="col-main">
                 <div class="flex items-center gap-3">
                   {row.image
-                    ? <img src={mediaUrl(row.image)} alt="" loading="lazy" class="size-12 shrink-0 rounded border border-line object-cover" />
+                    ? <img src={smallUrl(row.image)} alt="" loading="lazy" class="size-12 shrink-0 rounded border border-line object-cover" />
                     : <span class="grid size-12 shrink-0 place-items-center rounded bg-canvas text-xs text-muted">无图</span>}
                   <div>
                     <a class="font-medium hover:underline" href={`/admin/products/${row.id}`}>{row.name}</a>
@@ -67,11 +80,10 @@ const [rows, [{ total }]] = await db.batch([
                   </div>
                 </div>
               </td>
-              <td class="whitespace-nowrap">{row.category ?? '未分类'}</td>
-              <td>{row.sort}</td>
-              <td><StatusBadge status={row.status} /></td>
-              <td class="whitespace-nowrap text-muted">{formatDate(row.updatedAt)}</td>
-              <td class="col-actions"><RowActions href={`/admin/products/${row.id}`} name={row.name} confirm={`确定删除产品“${row.name}”？删除后无法恢复。`} /></td>
+              <td>{row.category ?? '未分类'}</td>
+              <td><StatusSwitch href={`/admin/products/${row.id}`} name={row.name} status={row.status} /></td>
+              <td class="whitespace-nowrap text-muted lg:max-[1180px]:hidden">{formatDate(row.updatedAt)}</td>
+              <td class="col-actions"><RowActions href={`/admin/products/${row.id}`} copy={`/admin/products/new?copy=${row.id}`} name={row.name} confirm={`确定删除产品“${row.name}”？删除后无法恢复。`} /></td>
             </tr>
           ))}
         </tbody>

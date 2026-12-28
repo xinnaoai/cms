@@ -48,7 +48,7 @@ const action = `/admin/inquiries?${query}`;
   {rows.length === 0 && <p class="panel p-8 text-center text-muted">{unreadOnly ? '没有未读留言。' : '还没有留言。'}</p>}
   <ul class="space-y-3">
     {rows.map(({ inquiry, productId, productName }) => (
-      <li class="panel p-4">
+      <li id={`inquiry-${inquiry.id}`} class="panel scroll-mt-4 p-4 target:border-brand">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
           <h2 class="font-semibold">{inquiry.name}</h2>
           {!inquiry.isRead && <span class="rounded bg-brand/10 px-2 py-0.5 text-xs text-brand-dark">未读</span>}

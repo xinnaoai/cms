@@ -5,7 +5,7 @@ import PostList from '@/components/site/PostList.astro';
 import ProductGrid from '@/components/site/ProductGrid.astro';
 import Site from '@/layouts/Site.astro';
 import { parseSections } from '@/lib/appearance';
-import { mediaUrl } from '@/lib/media';
+import { mediaSrcset, mediaUrl } from '@/lib/media';
 import { describe, organization, siteOrigin } from '@/lib/seo';
 import { getSettings, listPosts, listProducts, publicCategories } from '@/lib/site';
 
@@ -35,7 +35,7 @@ const visible = sections.filter((key) => filled[key]);
           <a class="btn" href="/contact">{t.contact}</a>
         </div>
       </div>
-      {site.heroKey && <img src={mediaUrl(site.heroKey)} alt="" class="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] max-w-none object-cover md:mx-0 md:aspect-auto md:h-full md:max-h-[36rem] md:w-full" />}
+      {site.heroKey && <img src={mediaUrl(site.heroKey)} srcset={mediaSrcset(site.heroKey)} sizes="(min-width: 768px) 50vw, 100vw" fetchpriority="high" alt="" class="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] max-w-none object-cover md:mx-0 md:aspect-auto md:h-full md:max-h-[36rem] md:w-full" />}
     </div>
   </section>
 

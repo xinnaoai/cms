@@ -1,5 +1,6 @@
 ---
 import Notice from '@/components/Notice.astro';
+import SaveBar from '@/components/SaveBar.astro';
 import Admin from '@/layouts/Admin.astro';
 import { field } from '@/lib/admin';
 import {
@@ -113,7 +114,7 @@ const brand = isHexColor(values.brandColor) ? values.brandColor : '#000000';
         ))}
       </div>
     </section>
-    <button class="btn btn-primary">保存</button>
+    <SaveBar />
   </form>
 </Admin>
 

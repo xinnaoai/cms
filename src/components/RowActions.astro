@@ -5,14 +5,21 @@ interface Props {
   name: string;
   /** 不传则没有删除按钮 */
   confirm?: string;
+  /** 不传则没有复制按钮 */
+  copy?: string;
 }
-const { href, name, confirm } = Astro.props;
+const { href, name, confirm, copy } = Astro.props;
+// 删除后回到当前的筛选条件和页码
+const back = new URLSearchParams(Astro.url.searchParams);
+back.delete('done');
 ---
 
 <div class="flex gap-2 whitespace-nowrap">
   <a class="btn" {href} aria-label={`编辑${name}`}>编辑</a>
+  {copy && <a class="btn" href={copy} aria-label={`复制${name}`}>复制</a>}
   {confirm && <form method="post" action={href} data-confirm={confirm}>
     <input type="hidden" name="intent" value="delete" />
+    <input type="hidden" name="back" value={back.toString()} />
     <button class="btn btn-danger" aria-label={`删除${name}`}>删除</button>
   </form>}
 </div>

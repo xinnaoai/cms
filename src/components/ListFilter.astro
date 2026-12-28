@@ -3,12 +3,20 @@ interface Props {
   q: string;
   status: string;
   placeholder: string;
+  category?: string;
+  /** 不传则没有分类筛选 */
+  categories?: { id: number; name: string }[];
 }
-const { q, status, placeholder } = Astro.props;
+const { q, status, placeholder, category, categories } = Astro.props;
 ---
 
 <form method="get" class="mb-4 flex flex-wrap gap-2">
   <input type="search" name="q" value={q} {placeholder} aria-label={placeholder} class="input max-w-64" />
+  {categories && <select name="category" aria-label="分类" class="input w-auto max-w-56">
+    <option value="">全部分类</option>
+    {categories.map((c) => <option value={c.id} selected={String(c.id) === category}>{c.name}</option>)}
+    <option value="none" selected={category === 'none'}>未分类</option>
+  </select>}
   <select name="status" aria-label="状态" class="input w-auto">
     <option value="">全部状态</option>
     <option value="published" selected={status === 'published'}>已发布</option>

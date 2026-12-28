@@ -1,14 +1,14 @@
 ---
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { db, pages } from '@/db';
 import ImagePicker from '@/components/ImagePicker.astro';
 import Notice from '@/components/Notice.astro';
 import PublishPanel from '@/components/PublishPanel.astro';
 import RichEditor from '@/components/RichEditor.astro';
+import SaveBar from '@/components/SaveBar.astro';
 import Admin from '@/layouts/Admin.astro';
-import { field, intField, makeSlug, parseId, saveWithSlug, statusField } from '@/lib/admin';
-import { cleanHtml } from '@/lib/html';
-import { isMediaKey } from '@/lib/media';
+import { backTo, makeSlug, parseId, saveWithSlug, statusIntent } from '@/lib/admin';
+import { readPage } from '@/lib/content-forms';
 import { BUILTIN_PAGES } from '@/lib/site';
 
 // 这些网址已被网站自己的页面占用
@@ -21,30 +21,26 @@ if (!isNew && !existing) return new Response('单页不存在', { status: 404 })
 const builtin = existing !== undefined && BUILTIN_PAGES.includes(existing.slug);
 
 let values: Omit<typeof pages.$inferSelect, 'id' | 'createdAt' | 'updatedAt'> = existing ?? {
-  title: '', slug: '', summary: '', content: '', imageKey: null, status: 'draft', inNav: false, sort: 50,
+  title: '', slug: '', summary: '', content: '', imageKey: null, status: 'draft', inNav: false, sort: 0,
 };
 let error = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  // 删除按钮在单页列表里，提交到这个地址
+  // 删除和切换状态的按钮在单页列表里，提交到这个地址
   if (form.get('intent') === 'delete' && id) {
     if (builtin) return new Response('网站自带的页面不能删除', { status: 403 });
     await db.delete(pages).where(eq(pages.id, id));
-    return Astro.redirect('/admin/pages?done=deleted', 303);
+    return Astro.redirect(backTo(form, '/admin/pages', 'deleted'), 303);
+  }
+  const status = statusIntent(form);
+  if (status && id) {
+    if (builtin) return new Response('网站自带的页面不能设为草稿', { status: 403 });
+    await db.update(pages).set({ status }).where(eq(pages.id, id));
+    return new Response(null, { status: 204 });
   }
 
-  const imageKey = field(form, 'image');
-  const input = {
-    title: field(form, 'title'),
-    slug: builtin ? existing.slug : field(form, 'slug', 100),
-    summary: field(form, 'summary', 500),
-    content: cleanHtml(field(form, 'content', 500_000)),
-    imageKey: isMediaKey(imageKey) ? imageKey : null,
-    status: builtin ? ('published' as const) : statusField(form),
-    inNav: form.get('inNav') === 'on',
-    sort: intField(form, 'sort'),
-  };
+  const input = readPage(form, existing);
 
   if (!input.title) {
     error = '请填写标题。';
@@ -61,13 +57,17 @@ if (Astro.request.method === 'POST') {
   }
   values = { ...values, ...input };
   Astro.response.status = 422;
+} else if (isNew) {
+  // 新单页排在最后；如果「联系我们」是最后一个，就排在它前面
+  const [last] = await db.select({ slug: pages.slug, sort: pages.sort }).from(pages).orderBy(desc(pages.sort), desc(pages.id)).limit(1);
+  values.sort = !last ? 10 : last.slug === 'contact' ? last.sort - 1 : last.sort + 10;
 }
 ---
 
 <Admin title={isNew ? '新建单页' : '编辑单页'}>
   <div slot="actions" class="flex gap-2">
     {existing?.status === 'published' && <a class="btn" href={`/${existing.slug}`} target="_blank">查看页面</a>}
-    <a class="btn" href="/admin/pages">返回列表</a>
+    <a class="btn" href="/admin/pages" data-back>返回列表</a>
   </div>
   <Notice {error} />
   <form method="post" action={Astro.url.pathname} data-guard={error ? 'dirty' : ''} class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -97,12 +97,13 @@ if (Astro.request.method === 'POST') {
         <div>
           <label class="label" for="sort">导航排序</label>
           <input id="sort" name="sort" type="number" step="1" value={values.sort} class="input" />
-          <p class="hint">数字越小越靠前，都排在首页、产品、文章之后。默认 /about 是 10，/contact 是 100。导航里显示的文字就是标题，建议简短。</p>
+          <p class="hint">数字越小越靠前，都排在首页、产品、文章之后，也可以在单页列表里直接拖动。导航里显示的文字就是标题，建议简短。</p>
         </div>
       </section>
       <section class="panel p-4">
         <ImagePicker name="image" label="图片" images={values.imageKey ? [{ key: values.imageKey }] : []} />
       </section>
     </div>
+    <SaveBar preview={`/admin/preview/page${id ? `?id=${id}` : ''}`} />
   </form>
 </Admin>

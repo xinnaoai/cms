@@ -1,0 +1,105 @@
+---
+import ImageUpload from '@/components/ImageUpload.astro';
+import Notice from '@/components/Notice.astro';
+import Pager from '@/components/Pager.astro';
+import Admin from '@/layouts/Admin.astro';
+import { backTo, formatDate, parsePage } from '@/lib/admin';
+import { mediaUrl, smallUrl } from '@/lib/media';
+import { deleteMedia, isUnused, listMedia } from '@/lib/media-library';
+
+const SIZE = 40;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const skipped = await deleteMedia(form.getAll('key').map(String).slice(0, SIZE));
+  return Astro.redirect(backTo(form, '/admin/media', skipped ? 'skipped' : 'deleted'), 303);
+}
+
+const params = Astro.url.searchParams;
+const q = (params.get('q') ?? '').trim().slice(0, 100);
+const unusedOnly = params.get('filter') === 'unused';
+const found = await listMedia(q);
+const unused = found.filter(isUnused);
+const items = unusedOnly ? unused : found;
+// 删完最后一页时退回前一页
+const page = Math.min(parsePage(params.get('page')), Math.max(1, Math.ceil(items.length / SIZE)));
+const rows = items.slice((page - 1) * SIZE, page * SIZE);
+const back = new URLSearchParams({ ...(q && { q }), ...(unusedOnly && { filter: 'unused' }), ...(page > 1 && { page: String(page) }) });
+const search = q ? `&q=${encodeURIComponent(q)}` : '';
+const formatSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+---
+
+<Admin title="图片库">
+  <Notice />
+  <ImageUpload />
+  <div class="mb-4 flex flex-wrap items-center gap-2">
+    {[{ href: `?${search.slice(1)}`, text: '全部', on: !unusedOnly }, { href: `?filter=unused${search}`, text: `未使用（${unused.length}）`, on: unusedOnly }].map(({ href, text, on }) => (
+      <a href={`/admin/media${href}`} aria-current={on ? 'page' : undefined} class:list={['btn', on && 'border-brand text-brand-dark']}>{text}</a>
+    ))}
+    <form method="get" class="flex gap-2 sm:ml-auto">
+      {unusedOnly && <input type="hidden" name="filter" value="unused" />}
+      <input type="search" name="q" value={q} placeholder="搜索文件名或产品、文章名" aria-label="搜索图片" class="input w-60" />
+      <button class="btn">搜索</button>
+    </form>
+  </div>
+  <p class="mb-3 text-xs text-muted">只能删除没在用的图片。24 小时内上传的可能还在编辑中，不算在“未使用”里。</p>
+  <form method="post" class="group" data-media-list data-confirm="确定删除选中的图片？删除后无法恢复。">
+    <input type="hidden" name="back" value={back.toString()} />
+    {rows.length === 0 ? (
+      <p class="panel p-8 text-center text-muted">{unusedOnly ? '没有未使用的图片。' : q ? '没有找到图片。' : '还没有图片。'}</p>
+    ) : (
+      <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {rows.map((item) => (
+          <li class="panel relative overflow-hidden">
+            <a href={mediaUrl(item.key)} target="_blank" title="查看原图">
+              <img src={smallUrl(item.key)} alt={item.name} loading="lazy" class="aspect-4/3 w-full bg-canvas object-contain" />
+            </a>
+            {item.uses.length === 0 && (
+              <label class="absolute top-0 left-0 cursor-pointer p-2">
+                <input type="checkbox" name="key" value={item.key} aria-label={`选中${item.name || '未命名图片'}`} class="block size-5 accent-brand" />
+              </label>
+            )}
+            <div class="space-y-1 border-t border-line p-2 text-xs">
+              <p class="truncate font-medium" title={item.name}>{item.name || '未命名图片'}</p>
+              <p class="text-muted">{formatSize(item.size)}，{formatDate(item.uploaded)}</p>
+              {item.uses.length === 0
+                ? <p class="text-muted">{isUnused(item) ? '未使用' : '刚上传，未使用'}</p>
+                : item.uses.slice(0, 3).map((use) => <a class="block truncate text-brand-dark hover:underline" href={use.href} title={use.label}>{use.label}</a>)}
+              {item.uses.length > 3 && <p class="text-muted">共用在 {item.uses.length} 处</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+    {rows.some((item) => item.uses.length === 0) && (
+      <div class:list={['panel sticky bottom-3 z-10 mt-4 items-center gap-3 p-3 shadow-lg', unusedOnly ? 'flex' : 'hidden group-has-checked:flex']}>
+        {unusedOnly && <label class="flex items-center gap-2"><input type="checkbox" data-all class="size-4 accent-brand" />全选本页</label>}
+        <button class="btn btn-danger ml-auto" data-delete disabled>删除选中</button>
+      </div>
+    )}
+  </form>
+  <Pager {page} total={items.length} size={SIZE} />
+</Admin>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-media-list]')!;
+  const all = form.querySelector<HTMLInputElement>('[data-all]');
+  const button = form.querySelector<HTMLButtonElement>('[data-delete]');
+  const boxes = [...form.querySelectorAll<HTMLInputElement>('input[name="key"]')];
+  const refresh = () => {
+    const count = boxes.filter((box) => box.checked).length;
+    if (!button) return;
+    if (all) {
+      all.checked = count === boxes.length;
+      all.indeterminate = count > 0 && count < boxes.length;
+    }
+    button.disabled = count === 0;
+    button.textContent = count > 0 ? `删除选中的 ${count} 张` : '删除选中';
+    form.dataset.confirm = `确定删除选中的 ${count} 张图片？删除后无法恢复。`;
+  };
+  form.addEventListener('change', (event) => {
+    if (all && event.target === all) boxes.forEach((box) => (box.checked = all.checked));
+    refresh();
+  });
+  refresh();
+</script>

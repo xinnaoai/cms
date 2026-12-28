@@ -5,12 +5,12 @@ import ImagePicker from '@/components/ImagePicker.astro';
 import Notice from '@/components/Notice.astro';
 import PublishPanel from '@/components/PublishPanel.astro';
 import RichEditor from '@/components/RichEditor.astro';
+import SaveBar from '@/components/SaveBar.astro';
 import SeoPanel from '@/components/SeoPanel.astro';
 import Admin from '@/layouts/Admin.astro';
-import { field, intField, parseId, saveWithSlug, statusField } from '@/lib/admin';
-import { findCategoryId, listCategories, slugUsedByCategory } from '@/lib/categories';
-import { cleanHtml } from '@/lib/html';
-import { isMediaKey } from '@/lib/media';
+import { backTo, parseId, saveWithSlug, statusIntent } from '@/lib/admin';
+import { listCategories, slugUsedByCategory } from '@/lib/categories';
+import { readPost } from '@/lib/content-forms';
 
 const isNew = Astro.params.id === 'new';
 let id = parseId(Astro.params.id);
@@ -25,26 +25,19 @@ let error = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  // 删除按钮在文章列表里，提交到这个地址
+  // 删除和切换状态的按钮在文章列表里，提交到这个地址
   if (form.get('intent') === 'delete' && id) {
     await db.delete(posts).where(eq(posts.id, id));
-    return Astro.redirect('/admin/posts?done=deleted', 303);
+    return Astro.redirect(backTo(form, '/admin/posts', 'deleted'), 303);
+  }
+  const status = statusIntent(form);
+  if (status && id && existing) {
+    const publishedAt = existing.publishedAt ?? (status === 'published' ? new Date() : null);
+    await db.update(posts).set({ status, publishedAt }).where(eq(posts.id, id));
+    return new Response(null, { status: 204 });
   }
 
-  const coverKey = field(form, 'cover');
-  const status = statusField(form);
-  const input = {
-    title: field(form, 'title'),
-    slug: field(form, 'slug', 100),
-    summary: field(form, 'summary', 500),
-    content: cleanHtml(field(form, 'content', 500_000)),
-    coverKey: isMediaKey(coverKey) ? coverKey : null,
-    categoryId: await findCategoryId(intField(form, 'categoryId'), 'post'),
-    status,
-    seoTitle: field(form, 'seoTitle'),
-    seoDescription: field(form, 'seoDescription', 500),
-    publishedAt: existing?.publishedAt ?? (status === 'published' ? new Date() : null),
-  };
+  const input = await readPost(form, existing);
 
   if (!input.title) {
     error = '请填写标题。';
@@ -66,7 +59,7 @@ const categories = await listCategories('post');
 <Admin title={isNew ? '新建文章' : '编辑文章'}>
   <div slot="actions" class="flex gap-2">
     {existing?.status === 'published' && <a class="btn" href={`/posts/${existing.slug}`} target="_blank">查看页面</a>}
-    <a class="btn" href="/admin/posts">返回列表</a>
+    <a class="btn" href="/admin/posts" data-back>返回列表</a>
   </div>
   <Notice {error} />
   <form method="post" action={Astro.url.pathname} data-guard={error ? 'dirty' : ''} class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -90,5 +83,6 @@ const categories = await listCategories('post');
         <ImagePicker name="cover" label="封面图" images={values.coverKey ? [{ key: values.coverKey }] : []} />
       </section>
     </div>
+    <SaveBar preview={`/admin/preview/post${id ? `?id=${id}` : ''}`} />
   </form>
 </Admin>

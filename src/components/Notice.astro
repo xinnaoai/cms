@@ -3,7 +3,11 @@ interface Props {
   error?: string;
 }
 const { error } = Astro.props;
-const messages: Record<string, string> = { saved: '已保存', deleted: '已删除' };
+const messages: Record<string, string> = {
+  saved: '已保存',
+  deleted: '已删除',
+  skipped: '正在使用的图片没有删除，其余已删除',
+};
 const done = messages[Astro.url.searchParams.get('done') ?? ''];
 ---
 

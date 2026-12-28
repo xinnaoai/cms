@@ -6,7 +6,7 @@ import ProductGrid from './ProductGrid.astro';
 import { db, products as table } from '@/db';
 import Site from '@/layouts/Site.astro';
 import { parsePage } from '@/lib/admin';
-import { mediaUrl } from '@/lib/media';
+import { smallUrl } from '@/lib/media';
 import { breadcrumbs, describe, siteOrigin } from '@/lib/seo';
 import { getSettings, LIST_SIZE, listProducts, type publicCategories, publishedProducts } from '@/lib/site';
 
@@ -45,7 +45,7 @@ const schema = category && [
         {category?.description && <p class="mt-4 max-w-prose text-lg leading-8 whitespace-pre-line text-muted">{category.description}</p>}
       </div>
       {category?.imageKey && (
-        <img src={mediaUrl(category.imageKey)} alt="" class="aspect-3/2 w-full rounded-md bg-canvas object-cover md:w-96 md:shrink-0" />
+        <img src={smallUrl(category.imageKey)} alt="" class="aspect-3/2 w-full rounded-md bg-canvas object-cover md:w-96 md:shrink-0" />
       )}
     </div>
     <CategoryNav base="/products" current={category?.slug} {categories} />

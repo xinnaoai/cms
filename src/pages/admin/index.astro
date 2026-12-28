@@ -1,6 +1,6 @@
 ---
 import { count, desc, eq } from 'drizzle-orm';
-import { db, posts, products } from '@/db';
+import { db, inquiries, posts, products } from '@/db';
 import StatusBadge from '@/components/StatusBadge.astro';
 import Admin from '@/layouts/Admin.astro';
 import { formatDate } from '@/lib/admin';
@@ -13,6 +13,15 @@ const [postTotal, postLive, productTotal, productLive, recentPosts, recentProduc
   db.select({ id: posts.id, title: posts.title, status: posts.status, updatedAt: posts.updatedAt }).from(posts).orderBy(desc(posts.updatedAt)).limit(5),
   db.select({ id: products.id, title: products.name, status: products.status, updatedAt: products.updatedAt }).from(products).orderBy(desc(products.updatedAt)).limit(5),
 ]);
+const [messages, unread] = await Promise.all([
+  db
+    .select({ id: inquiries.id, name: inquiries.name, country: inquiries.country, message: inquiries.message, isRead: inquiries.isRead, createdAt: inquiries.createdAt, product: products.name })
+    .from(inquiries)
+    .leftJoin(products, eq(inquiries.productId, products.id))
+    .orderBy(desc(inquiries.id))
+    .limit(5),
+  db.$count(inquiries, eq(inquiries.isRead, false)),
+]);
 const sections = [
   { label: '文章', unit: '篇', path: '/admin/posts', total: postTotal[0].n, live: postLive[0].n, rows: recentPosts },
   { label: '产品', unit: '个', path: '/admin/products', total: productTotal[0].n, live: productLive[0].n, rows: recentProducts },
@@ -20,6 +29,30 @@ const sections = [
 ---
 
 <Admin title="概览">
+  <section class="panel mb-6">
+    <header class="flex items-center justify-between gap-3 border-b border-line p-4">
+      <div>
+        <h2 class="font-semibold">留言</h2>
+        <p class:list={[unread > 0 ? 'font-medium text-brand-dark' : 'text-muted']}>{unread > 0 ? `${unread} 条未读` : '没有未读留言'}</p>
+      </div>
+      <a class="btn" href={unread > 0 ? '/admin/inquiries?filter=unread' : '/admin/inquiries'}>{unread > 0 ? '查看未读' : '全部留言'}</a>
+    </header>
+    {messages.length === 0 && <p class="p-4 text-muted">还没有留言，客户在网站上提交后会显示在这里。</p>}
+    <ul class="divide-y divide-line">
+      {messages.map((row) => (
+        <li>
+          <a class="block px-4 py-3 hover:bg-canvas" href={`/admin/inquiries#inquiry-${row.id}`}>
+            <span class="flex items-center gap-2">
+              <span class:list={['truncate', !row.isRead && 'font-semibold']}>{[row.name, row.country].filter(Boolean).join('，')}</span>
+              {!row.isRead && <span class="rounded bg-brand/10 px-2 py-0.5 text-xs whitespace-nowrap text-brand-dark">未读</span>}
+              <time class="ml-auto text-xs whitespace-nowrap text-muted">{formatDate(row.createdAt)}</time>
+            </span>
+            <span class="mt-1 line-clamp-2 break-words text-muted">{row.product && `咨询 ${row.product}：`}{row.message}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
   <div class="grid items-start gap-6 lg:grid-cols-2">
     {sections.map((s) => (
       <section class="panel">

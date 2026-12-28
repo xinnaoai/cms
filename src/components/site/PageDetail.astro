@@ -1,0 +1,22 @@
+---
+import type { pages } from '@/db';
+import Site from '@/layouts/Site.astro';
+import { lazyImages, mediaSrcset, mediaUrl } from '@/lib/media';
+import { describe } from '@/lib/seo';
+import { getSettings } from '@/lib/site';
+
+interface Props {
+  page: Pick<typeof pages.$inferSelect, 'title' | 'summary' | 'content' | 'imageKey'>;
+}
+const { page } = Astro.props;
+const site = await getSettings();
+---
+
+<Site title={page.title} description={describe(page.summary, page.content)} imageKey={page.imageKey} {site}>
+  <article class="mx-auto max-w-3xl px-5 py-10 md:py-16">
+    <h1 class="page-title leading-snug md:leading-snug">{page.title}</h1>
+    {page.summary && <p class="mt-4 text-lg leading-8 whitespace-pre-line text-muted">{page.summary}</p>}
+    {page.imageKey && <img src={mediaUrl(page.imageKey)} srcset={mediaSrcset(page.imageKey)} sizes="(min-width: 768px) 768px, 100vw" alt="" class="mt-8 w-full rounded-md" />}
+    {page.content && <div class="rich site-rich mt-8" set:html={lazyImages(page.content)} />}
+  </article>
+</Site>

@@ -1,0 +1,13 @@
+---
+interface Props {
+  /** 预览地址，不传则没有预览按钮 */
+  preview?: string;
+}
+const { preview } = Astro.props;
+---
+
+<div class="panel sticky bottom-3 z-10 col-span-full flex items-center gap-2 p-3 shadow-lg">
+  <button class="btn btn-primary" title="Ctrl + S 或 ⌘ + S">保存</button>
+  {preview && <button class="btn" formaction={preview} formtarget="_blank">预览</button>}
+  <p data-save-state role="status" class="ml-auto text-xs text-muted"></p>
+</div>

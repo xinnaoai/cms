@@ -1,0 +1,31 @@
+---
+import { eq } from 'drizzle-orm';
+import ContactDetail from '@/components/site/ContactDetail.astro';
+import PageDetail from '@/components/site/PageDetail.astro';
+import PostDetail from '@/components/site/PostDetail.astro';
+import ProductDetail from '@/components/site/ProductDetail.astro';
+import { db, pages, posts } from '@/db';
+import { parseId } from '@/lib/admin';
+import { readPage, readPost, readProduct } from '@/lib/content-forms';
+
+// 编辑页点「预览」时，把当前表单提交到这里，用前台的样子显示。什么都不保存
+if (Astro.request.method !== 'POST') {
+  return new Response('请在编辑页点「预览」打开。', { status: 405, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}
+const { type } = Astro.params;
+const form = await Astro.request.formData();
+const id = parseId(Astro.url.searchParams.get('id') ?? '');
+const now = new Date();
+const base = { id: 0, createdAt: now, updatedAt: now };
+
+const product = type === 'product' ? await readProduct(form) : undefined;
+const oldPost = type === 'post' && id ? await db.query.posts.findFirst({ where: eq(posts.id, id) }) : undefined;
+const post = type === 'post' ? await readPost(form, oldPost) : undefined;
+const oldPage = type === 'page' && id ? await db.query.pages.findFirst({ where: eq(pages.id, id) }) : undefined;
+const page = type === 'page' ? readPage(form, oldPage) : undefined;
+if (!product && !post && !page) return new Response('Not found', { status: 404 });
+---
+
+{product && <ProductDetail product={{ ...base, ...product.input }} images={product.images} />}
+{post && <PostDetail post={{ ...base, ...post, publishedAt: post.publishedAt ?? now }} />}
+{page && (page.slug === 'contact' && oldPage ? <ContactDetail {page} /> : <PageDetail {page} />)}

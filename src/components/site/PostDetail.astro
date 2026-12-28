@@ -3,7 +3,7 @@ import { t } from '@/i18n';
 import { eq } from 'drizzle-orm';
 import { categories, db, type posts } from '@/db';
 import Site from '@/layouts/Site.astro';
-import { mediaUrl } from '@/lib/media';
+import { lazyImages, mediaSrcset, mediaUrl } from '@/lib/media';
 import { breadcrumbs, describe, siteOrigin } from '@/lib/seo';
 import { formatDay, getSettings } from '@/lib/site';
 
@@ -49,7 +49,7 @@ const schema = [
     </nav>
     <h1 class="page-title mt-6 leading-snug md:leading-snug">{post.title}</h1>
     <time datetime={post.publishedAt?.toISOString()} class="mt-4 block text-muted">{formatDay(post.publishedAt)}</time>
-    {post.coverKey && <img src={mediaUrl(post.coverKey)} alt="" class="mt-8 w-full rounded-md" />}
-    <div class="rich site-rich mt-8" set:html={post.content} />
+    {post.coverKey && <img src={mediaUrl(post.coverKey)} srcset={mediaSrcset(post.coverKey)} sizes="(min-width: 768px) 768px, 100vw" alt="" class="mt-8 w-full rounded-md" />}
+    <div class="rich site-rich mt-8" set:html={lazyImages(post.content)} />
   </article>
 </Site>

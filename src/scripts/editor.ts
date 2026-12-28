@@ -17,9 +17,12 @@ import 'tinymce/plugins/table';
 import 'tinymce/plugins/wordcount';
 import 'tinymce-i18n/langs8/zh-CN.js';
 import siteCss from '@/styles/site.css?inline';
+import { openMediaDialog } from './media-dialog';
 import { errorText, uploadImage } from './upload';
 
 const IMAGE_TYPES = 'image/jpeg,image/png,image/webp,image/gif,image/avif';
+
+const PLACE = 'editor-place';
 
 /** 一次选多张图片上传并插入到光标处。 */
 function pickImages(editor: Editor, form: HTMLFormElement | null) {
@@ -50,7 +53,7 @@ for (const source of document.querySelectorAll<HTMLTextAreaElement>('textarea[da
     plugins: 'advlist autolink charmap code fullscreen image link lists searchreplace table wordcount',
     menubar: 'edit insert format table',
     toolbar:
-      'undo redo blocks fontsize | bold italic underline forecolor backcolor removeformat | alignleft aligncenter alignright bullist numlist outdent indent | link uploadimages table searchreplace code fullscreen',
+      'undo redo blocks fontsize | bold italic underline forecolor backcolor removeformat | alignleft aligncenter alignright bullist numlist outdent indent | link uploadimages medialibrary table searchreplace code fullscreen',
     toolbar_mode: 'wrap',
     block_formats: '正文=p; 大标题=h2; 小标题=h3; 四级标题=h4; 引用=blockquote; 代码=pre',
     font_size_formats: '12px 14px 16px 17px 18px 20px 24px 28px 32px',
@@ -81,6 +84,31 @@ for (const source of document.querySelectorAll<HTMLTextAreaElement>('textarea[da
         icon: 'image',
         tooltip: '上传图片',
         onAction: () => pickImages(editor, source.form),
+      });
+      editor.ui.registry.addButton('medialibrary', {
+        icon: 'gallery',
+        tooltip: '从图片库选择',
+        onAction: () =>
+          openMediaDialog({
+            multiple: true,
+            onPick: (images) => {
+              for (const { url } of images) editor.insertContent(editor.dom.createHTML('img', { src: url, alt: '' }));
+            },
+          }),
+      });
+      // 光标在正文里时，Ctrl/⌘ + S 也能保存；保存后回到原来的位置接着写
+      editor.addShortcut('meta+s', '保存', () => {
+        sessionStorage.setItem(PLACE, JSON.stringify({ scroll: editor.getWin().scrollY, bookmark: editor.selection.getBookmark(2, true) }));
+        source.form?.requestSubmit();
+      });
+      editor.on('init', () => {
+        const place = sessionStorage.getItem(PLACE);
+        sessionStorage.removeItem(PLACE);
+        if (!place) return;
+        const { scroll, bookmark } = JSON.parse(place);
+        editor.focus();
+        editor.selection.moveToBookmark(bookmark);
+        editor.getWin().scrollTo(0, scroll);
       });
       // 同步到表单，并触发“有未保存内容”的提醒
       editor.on('input change undo redo', () => {

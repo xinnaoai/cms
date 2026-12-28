@@ -1,6 +1,7 @@
 ---
 import ImagePicker from '@/components/ImagePicker.astro';
 import Notice from '@/components/Notice.astro';
+import SaveBar from '@/components/SaveBar.astro';
 import Admin from '@/layouts/Admin.astro';
 import { field } from '@/lib/admin';
 import { isMediaKey } from '@/lib/media';
@@ -83,6 +84,6 @@ const contacts = [
         ))}
       </div>
     </section>
-    <button class="btn btn-primary">保存</button>
+    <SaveBar />
   </form>
 </Admin>

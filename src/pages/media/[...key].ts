@@ -3,10 +3,13 @@ import type { APIRoute } from 'astro';
 import { isMediaKey } from '@/lib/media';
 
 export const GET: APIRoute = async ({ params, request }) => {
-  const key = params.key ?? '';
+  const path = params.key ?? '';
+  const key = path.replace(/^small\//, '');
   if (!isMediaKey(key)) return new Response('Not found', { status: 404 });
 
-  const object = await env.MEDIA.get(key, { onlyIf: request.headers });
+  const options = { onlyIf: request.headers };
+  // 动图和旧图片没有小图，用原图代替
+  const object = (path !== key && (await env.MEDIA.get(path, options))) || (await env.MEDIA.get(key, options));
   if (!object) return new Response('Not found', { status: 404 });
 
   const headers = new Headers({

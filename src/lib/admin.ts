@@ -64,3 +64,16 @@ export async function saveWithSlug(
   await save(`${slug}-${crypto.randomUUID().slice(0, 6)}`);
   return true;
 }
+
+/** 在列表里删除后，回到原来的筛选条件和页码。 */
+export function backTo(form: FormData, path: string, done: string) {
+  const query = new URLSearchParams(field(form, 'back', 500));
+  query.set('done', done);
+  return `${path}?${query}`;
+}
+
+/** 列表里的发布开关，返回要改成的状态。 */
+export function statusIntent(form: FormData) {
+  const intent = form.get('intent');
+  return intent === 'publish' ? ('published' as const) : intent === 'unpublish' ? ('draft' as const) : null;
+}

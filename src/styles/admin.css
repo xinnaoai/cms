@@ -63,4 +63,46 @@
   .table tr:last-child td {
     @apply border-b-0;
   }
+  .table .col-drag {
+    @apply w-px pr-0;
+  }
+  .table .col-main {
+    @apply min-w-56;
+  }
+  .table .dragging {
+    @apply bg-brand/10;
+  }
+  .table .dragging .col-actions {
+    @apply bg-transparent;
+  }
+  [data-dropping] {
+    @apply outline-2 outline-offset-4 outline-brand outline-dashed;
+  }
+
+  /* 窄屏放不下表格：每行改成一张卡片，按钮在最下面 */
+  @media (width < 64rem) {
+    .table,
+    .table tbody {
+      @apply block;
+    }
+    .table thead {
+      @apply hidden;
+    }
+    .table tr {
+      @apply flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 last:border-b-0;
+    }
+    .table td {
+      @apply block border-0 p-0 empty:hidden;
+    }
+    .table td[data-label]::before {
+      content: attr(data-label) '：';
+      @apply text-muted;
+    }
+    .table .col-main {
+      @apply min-w-0 flex-1 basis-3/4;
+    }
+    .table .col-actions {
+      @apply static w-full bg-transparent;
+    }
+  }
 }

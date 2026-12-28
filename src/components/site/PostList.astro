@@ -1,5 +1,5 @@
 ---
-import { mediaUrl } from '@/lib/media';
+import { smallUrl } from '@/lib/media';
 import { formatDay } from '@/lib/site';
 
 interface Props {
@@ -19,7 +19,7 @@ const { posts, heading: Heading = 'h2' } = Astro.props;
           <time datetime={post.publishedAt?.toISOString()} class="mt-2 block text-sm text-muted">{formatDay(post.publishedAt)}</time>
         </div>
         {post.coverKey && (
-          <img src={mediaUrl(post.coverKey)} alt="" loading="lazy" class="aspect-4/3 w-28 shrink-0 rounded-md bg-canvas object-cover md:w-52" />
+          <img src={smallUrl(post.coverKey)} alt="" loading="lazy" class="aspect-4/3 w-28 shrink-0 rounded-md bg-canvas object-cover md:w-52" />
         )}
       </a>
     </li>

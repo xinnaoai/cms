@@ -1,18 +1,17 @@
 ---
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, max, sql } from 'drizzle-orm';
 import { db, productImages, products } from '@/db';
 import ImagePicker from '@/components/ImagePicker.astro';
 import Notice from '@/components/Notice.astro';
 import PublishPanel from '@/components/PublishPanel.astro';
 import RichEditor from '@/components/RichEditor.astro';
+import SaveBar from '@/components/SaveBar.astro';
 import SeoPanel from '@/components/SeoPanel.astro';
 import Admin from '@/layouts/Admin.astro';
-import { field, intField, parseId, saveWithSlug, statusField } from '@/lib/admin';
-import { findCategoryId, listCategories, slugUsedByCategory } from '@/lib/categories';
-import { cleanHtml } from '@/lib/html';
-import { isMediaKey } from '@/lib/media';
+import { backTo, parseId, saveWithSlug, statusIntent } from '@/lib/admin';
+import { listCategories, slugUsedByCategory } from '@/lib/categories';
+import { MAX_IMAGES, readProduct } from '@/lib/content-forms';
 
-const MAX_IMAGES = 20;
 const isNew = Astro.params.id === 'new';
 const id = parseId(Astro.params.id);
 const existing = id ? await db.query.products.findFirst({ where: eq(products.id, id) }) : undefined;
@@ -22,35 +21,34 @@ let values: Omit<typeof products.$inferSelect, 'id' | 'createdAt' | 'updatedAt'>
   name: '', slug: '', model: '', summary: '', content: '', categoryId: null,
   status: 'draft', sort: 0, seoTitle: '', seoDescription: '',
 };
+// 从列表点「复制」进来：带入原产品的内容，保存后才成为新产品
+const copyId = isNew ? parseId(Astro.url.searchParams.get('copy') ?? '') : null;
+const source = copyId ? await db.query.products.findFirst({ where: eq(products.id, copyId) }) : undefined;
+if (source) {
+  // 网址留空，按新名称生成；搜索设置不带过来，避免两个产品重复；排在原产品后面
+  values = { ...source, slug: '', status: 'draft', sort: source.sort + 1, seoTitle: '', seoDescription: '' };
+} else if (isNew) {
+  const [last] = await db.select({ sort: max(products.sort) }).from(products);
+  values.sort = (last.sort ?? 0) + 10;
+}
 let images: { key: string; alt: string }[] = [];
 let error = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  // 删除按钮在产品列表里，提交到这个地址
+  // 删除和切换状态的按钮在产品列表里，提交到这个地址
   if (form.get('intent') === 'delete' && id) {
     await db.delete(products).where(eq(products.id, id));
-    return Astro.redirect('/admin/products?done=deleted', 303);
+    return Astro.redirect(backTo(form, '/admin/products', 'deleted'), 303);
+  }
+  const status = statusIntent(form);
+  if (status && id) {
+    await db.update(products).set({ status }).where(eq(products.id, id));
+    return new Response(null, { status: 204 });
   }
 
-  const input = {
-    name: field(form, 'name'),
-    slug: field(form, 'slug', 100),
-    model: field(form, 'model', 100),
-    summary: field(form, 'summary', 500),
-    content: cleanHtml(field(form, 'content', 500_000)),
-    categoryId: await findCategoryId(intField(form, 'categoryId'), 'product'),
-    status: statusField(form),
-    sort: intField(form, 'sort'),
-    seoTitle: field(form, 'seoTitle'),
-    seoDescription: field(form, 'seoDescription', 500),
-  };
-  const alts = form.getAll('imageAlt');
-  images = form
-    .getAll('imageKey')
-    .map((key, i) => ({ key: String(key), alt: String(alts[i] ?? '').trim().slice(0, 200) }))
-    .filter((image) => isMediaKey(image.key))
-    .slice(0, MAX_IMAGES);
+  const { input, images: sentImages } = await readProduct(form);
+  images = sentImages;
 
   if (!input.name) {
     error = '请填写产品名称。';
@@ -74,11 +72,11 @@ if (Astro.request.method === 'POST') {
   }
   values = { ...values, ...input };
   Astro.response.status = 422;
-} else if (id) {
+} else if (existing || source) {
   images = await db
     .select({ key: productImages.key, alt: productImages.alt })
     .from(productImages)
-    .where(eq(productImages.productId, id))
+    .where(eq(productImages.productId, (existing ?? source)!.id))
     .orderBy(asc(productImages.sort));
 }
 const categories = await listCategories('product');
@@ -87,9 +85,10 @@ const categories = await listCategories('product');
 <Admin title={isNew ? '新建产品' : '编辑产品'}>
   <div slot="actions" class="flex gap-2">
     {existing?.status === 'published' && <a class="btn" href={`/products/${existing.slug}`} target="_blank">查看页面</a>}
-    <a class="btn" href="/admin/products">返回列表</a>
+    <a class="btn" href="/admin/products" data-back>返回列表</a>
   </div>
   <Notice {error} />
+  {source && !error && <p class="mb-4 rounded-md border border-brand/30 bg-brand/5 px-4 py-3 text-brand-dark">已带入“{source.name}”的内容和图片。改好名称、型号等再保存，网址会按新名称自动生成。</p>}
   <form method="post" action={Astro.url.pathname} data-guard={error ? 'dirty' : ''} class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
     <div class="space-y-6">
       <section class="panel space-y-4 p-4">
@@ -117,8 +116,9 @@ const categories = await listCategories('product');
       <section class="panel p-4">
         <label class="label" for="sort">排序</label>
         <input id="sort" name="sort" type="number" step="1" value={values.sort} class="input" />
-        <p class="hint">数字越小越靠前</p>
+        <p class="hint">数字越小越靠前，也可以在产品列表里直接拖动</p>
       </section>
     </div>
+    <SaveBar preview="/admin/preview/product" />
   </form>
 </Admin>

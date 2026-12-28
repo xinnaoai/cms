@@ -1,0 +1,56 @@
+---
+import { t } from '@/i18n';
+import type { pages } from '@/db';
+import Site from '@/layouts/Site.astro';
+import { lazyImages, mediaSrcset, mediaUrl } from '@/lib/media';
+import { describe } from '@/lib/seo';
+import { getSettings } from '@/lib/site';
+import InquiryForm, { type InquiryValues } from './InquiryForm.astro';
+
+interface Props {
+  page?: Pick<typeof pages.$inferSelect, 'title' | 'summary' | 'content' | 'imageKey'>;
+  values?: InquiryValues;
+  error?: string;
+  product?: { name: string; slug: string };
+  sent?: boolean;
+}
+const {
+  page, error = '', product, sent = false,
+  values = { name: '', email: '', company: '', country: '', phone: '', message: '' },
+} = Astro.props;
+const site = await getSettings();
+const title = page?.title ?? t.contact;
+const items = [
+  { label: t.phone, value: site.phone, href: `tel:${site.phone.replace(/[^\d+]/g, '')}` },
+  { label: t.email, value: site.email, href: `mailto:${site.email}` },
+  { label: t.address, value: site.address },
+  { label: t.hours, value: site.hours },
+].filter((item) => item.value);
+const contactText = items.map((item) => `${item.label}${t.colon}${item.value}`).join(t.comma);
+---
+
+<Site {title} imageKey={page?.imageKey} description={describe(page?.summary, contactText && t.contactSummary(site.siteName, contactText))} {site}>
+  <div class="wrap py-10 md:py-16">
+    <h1 class="page-title">{title}</h1>
+    {page?.summary && <p class="mt-4 max-w-prose text-lg leading-8 whitespace-pre-line text-muted">{page.summary}</p>}
+    <div class:list={['mt-8 grid items-start gap-12', items.length > 0 && 'md:grid-cols-2']}>
+      {items.length > 0 && (
+        <dl class="divide-y divide-line border-y border-line">
+          {items.map((item) => (
+            <div class="grid gap-1 py-5 sm:grid-cols-[6rem_1fr]">
+              <dt class="text-muted">{item.label}</dt>
+              <dd class="text-lg font-medium break-words">
+                {item.href ? <a class="hover:text-brand hover:underline" href={item.href}>{item.value}</a> : item.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div class="w-full max-w-2xl">
+        <InquiryForm {values} {error} {product} {sent} />
+      </div>
+    </div>
+    {page?.imageKey && <img src={mediaUrl(page.imageKey)} srcset={mediaSrcset(page.imageKey)} sizes="(min-width: 768px) 768px, 100vw" alt="" loading="lazy" class="mt-14 w-full max-w-3xl rounded-md" />}
+    {page?.content && <div class="rich site-rich mt-14 max-w-3xl" set:html={lazyImages(page.content)} />}
+  </div>
+</Site>

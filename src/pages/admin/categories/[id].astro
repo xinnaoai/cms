@@ -2,8 +2,9 @@
 import { and, eq, max } from 'drizzle-orm';
 import { categories, db } from '@/db';
 import Notice from '@/components/Notice.astro';
+import SaveBar from '@/components/SaveBar.astro';
 import Admin from '@/layouts/Admin.astro';
-import { field, intField, parseId, saveWithSlug } from '@/lib/admin';
+import { backTo, field, intField, parseId, saveWithSlug } from '@/lib/admin';
 import { slugUsedByContent } from '@/lib/categories';
 
 const isNew = Astro.params.id === 'new';
@@ -22,7 +23,7 @@ if (Astro.request.method === 'POST') {
   // 删除按钮在文章分类列表里，提交到这个地址
   if (form.get('intent') === 'delete' && id) {
     await db.delete(categories).where(eq(categories.id, id));
-    return Astro.redirect(`${listUrl}?done=deleted`, 303);
+    return Astro.redirect(backTo(form, listUrl, 'deleted'), 303);
   }
 
   const input = {
@@ -53,23 +54,25 @@ if (Astro.request.method === 'POST') {
 <Admin title={`${isNew ? '新建' : '编辑'}文章分类`}>
   <a slot="actions" class="btn" href={listUrl}>返回列表</a>
   <Notice {error} />
-  <form method="post" {action} data-guard={error ? 'dirty' : ''} class="panel max-w-2xl space-y-4 p-4">
-    <div>
-      <label class="label" for="name">分类标题</label>
-      <input id="name" name="name" value={values.name} required maxlength="50" class="input" />
-    </div>
-    <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
+  <form method="post" {action} data-guard={error ? 'dirty' : ''} class="max-w-2xl space-y-4">
+    <div class="panel space-y-4 p-4">
       <div>
-        <label class="label" for="slug">网址标识</label>
-        <input id="slug" name="slug" value={values.slug} maxlength="100" placeholder="自动生成" class="input" />
-        <p class="hint">只用小写字母、数字和连字符</p>
+        <label class="label" for="name">分类标题</label>
+        <input id="name" name="name" value={values.name} required maxlength="50" class="input" />
       </div>
-      <div>
-        <label class="label" for="sort">排序</label>
-        <input id="sort" name="sort" type="number" step="1" value={values.sort} class="input" />
-        <p class="hint">数字越小越靠前</p>
+      <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
+        <div>
+          <label class="label" for="slug">网址标识</label>
+          <input id="slug" name="slug" value={values.slug} maxlength="100" placeholder="自动生成" class="input" />
+          <p class="hint">只用小写字母、数字和连字符</p>
+        </div>
+        <div>
+          <label class="label" for="sort">排序</label>
+          <input id="sort" name="sort" type="number" step="1" value={values.sort} class="input" />
+          <p class="hint">越小越靠前，也可在列表拖动</p>
+        </div>
       </div>
     </div>
-    <button class="btn btn-primary">保存</button>
+    <SaveBar />
   </form>
 </Admin>

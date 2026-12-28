@@ -1,0 +1,9 @@
+---
+const { name } = Astro.props as { name: string };
+---
+
+<button type="button" data-drag aria-label={`调整${name}的顺序，拖动或按上下方向键`} title="拖动调整顺序" class="-mx-1 block cursor-grab touch-none rounded p-2 text-muted select-none hover:bg-canvas active:cursor-grabbing">
+  <svg viewBox="0 0 10 16" class="h-4 w-2.5" fill="currentColor" aria-hidden="true">
+    {[2, 8, 14].map((y) => [2, 8].map((x) => <circle cx={x} cy={y} r="1.5" />))}
+  </svg>
+</button>

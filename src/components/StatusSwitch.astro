@@ -1,0 +1,30 @@
+---
+interface Props {
+  /** 编辑页地址，切换状态也提交到这里 */
+  href: string;
+  name: string;
+  status: 'draft' | 'published';
+}
+const { href, name, status } = Astro.props;
+const on = status === 'published';
+---
+
+<button type="button" role="switch" aria-checked={on ? 'true' : 'false'} aria-label={`发布${name}`} data-status={href} class="group inline-flex items-center gap-2 text-xs whitespace-nowrap disabled:opacity-50">
+  <span class="h-4.5 w-8 rounded-full bg-muted/50 p-0.5 transition-colors group-aria-checked:bg-brand">
+    <span class="block size-3.5 rounded-full bg-white transition-transform group-aria-checked:translate-x-3.5"></span>
+  </span>
+  {on ? '已发布' : '草稿'}
+</button>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-status]')) {
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const body = new FormData();
+      body.set('intent', button.getAttribute('aria-checked') === 'true' ? 'unpublish' : 'publish');
+      const response = await fetch(button.dataset.status!, { method: 'POST', body }).catch(() => null);
+      if (!response?.ok) alert((await response?.text()) || '没有切换成功，请检查网络后重试。');
+      location.reload(); // 刷新后仍停在原来的滚动位置
+    });
+  }
+</script>

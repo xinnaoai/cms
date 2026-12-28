@@ -5,7 +5,10 @@ import ListFilter from '@/components/ListFilter.astro';
 import Notice from '@/components/Notice.astro';
 import Pager from '@/components/Pager.astro';
 import RowActions from '@/components/RowActions.astro';
+import SortHandle from '@/components/SortHandle.astro';
+import SortHint from '@/components/SortHint.astro';
 import StatusBadge from '@/components/StatusBadge.astro';
+import StatusSwitch from '@/components/StatusSwitch.astro';
 import Admin from '@/layouts/Admin.astro';
 import { formatDate, PAGE_SIZE, parsePage } from '@/lib/admin';
 import { BUILTIN_PAGES } from '@/lib/site';
@@ -22,7 +25,7 @@ const where = and(
 );
 const [rows, [{ total }]] = await db.batch([
   db
-    .select({ id: pages.id, title: pages.title, slug: pages.slug, status: pages.status, inNav: pages.inNav, sort: pages.sort, updatedAt: pages.updatedAt })
+    .select({ id: pages.id, title: pages.title, slug: pages.slug, status: pages.status, inNav: pages.inNav, updatedAt: pages.updatedAt })
     .from(pages)
     .where(where)
     .orderBy(asc(pages.sort), asc(pages.id))
@@ -30,29 +33,35 @@ const [rows, [{ total }]] = await db.batch([
     .offset((page - 1) * PAGE_SIZE),
   db.select({ total: count() }).from(pages).where(where),
 ]);
+// 删完最后一页时退回前一页
+if (rows.length === 0 && total > 0) {
+  params.set('page', String(Math.ceil(total / PAGE_SIZE)));
+  return Astro.redirect(`${Astro.url.pathname}?${params}`);
+}
 ---
 
 <Admin title="单页">
   <a slot="actions" class="btn btn-primary" href="/admin/pages/new">新建单页</a>
   <Notice />
   <ListFilter {q} {status} placeholder="搜索标题" />
+  {rows.length > 1 && <SortHint />}
   <div class="panel overflow-x-auto">
     {rows.length === 0 ? (
       <p class="p-8 text-center text-muted">{where ? '没有符合条件的单页。' : '还没有单页，点右上角新建第一个。'}</p>
     ) : (
       <table class="table">
-        <thead><tr><th>标题</th><th>状态</th><th>导航</th><th>排序</th><th>更新时间</th><th class="col-actions">操作</th></tr></thead>
-        <tbody>
+        <thead><tr><th class="w-px"><span class="sr-only">拖动排序</span></th><th>标题</th><th>状态</th><th>导航</th><th class="lg:max-[1180px]:hidden">更新时间</th><th class="col-actions">操作</th></tr></thead>
+        <tbody data-sortable="pages">
           {rows.map((row) => (
-            <tr>
-              <td class="min-w-56">
+            <tr data-id={row.id}>
+              <td class="col-drag"><SortHandle name={row.title} /></td>
+              <td class="col-main">
                 <a class="font-medium hover:underline" href={`/admin/pages/${row.id}`}>{row.title}</a>
                 <p class="text-xs text-muted">/{row.slug}</p>
               </td>
-              <td><StatusBadge status={row.status} /></td>
-              <td class="whitespace-nowrap">{row.inNav ? (row.status === 'published' ? '显示' : '发布后显示') : <span class="text-muted">不显示</span>}</td>
-              <td>{row.sort}</td>
-              <td class="whitespace-nowrap text-muted">{formatDate(row.updatedAt)}</td>
+              <td>{BUILTIN_PAGES.includes(row.slug) ? <StatusBadge status={row.status} /> : <StatusSwitch href={`/admin/pages/${row.id}`} name={row.title} status={row.status} />}</td>
+              <td class="whitespace-nowrap" data-label="导航">{row.inNav ? (row.status === 'published' ? '显示' : '发布后显示') : <span class="text-muted">不显示</span>}</td>
+              <td class="whitespace-nowrap text-muted lg:max-[1180px]:hidden">{formatDate(row.updatedAt)}</td>
               <td class="col-actions"><RowActions href={`/admin/pages/${row.id}`} name={row.title} confirm={BUILTIN_PAGES.includes(row.slug) ? undefined : `确定删除单页“${row.title}”？删除后无法恢复。`} /></td>
             </tr>
           ))}

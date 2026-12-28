@@ -33,5 +33,4 @@ const { status, slug, slugLabel = '网址标识', slugHint = '', locked = false,
     <input id="slug" name="slug" value={slug} maxlength="100" class:list={['input', locked && 'bg-canvas text-muted']} placeholder="自动生成" readonly={locked} />
     <p class="hint">{locked ? '网站自带的页面，地址不能修改。' : `${slugHint}只用小写字母、数字和连字符。发布后尽量不要改，否则旧链接会失效。`}</p>
   </div>
-  <button class="btn btn-primary w-full">保存</button>
 </section>

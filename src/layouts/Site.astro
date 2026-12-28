@@ -2,7 +2,7 @@
 import { t } from '@/i18n';
 import '@/styles/site.css';
 import { SOCIALS, themeStyle } from '@/lib/appearance';
-import { mediaUrl } from '@/lib/media';
+import { mediaUrl, smallUrl } from '@/lib/media';
 import { jsonLd, siteOrigin } from '@/lib/seo';
 import { navPages, type SiteSettings } from '@/lib/site';
 
@@ -19,8 +19,9 @@ interface Props {
   noindex?: boolean;
 }
 const { title, site, description, imageKey, type = 'website', schema, noindex } = Astro.props;
-const name = site.siteName || t.companyName;
 const path = Astro.url.pathname;
+const preview = path.startsWith('/admin/preview/');
+const name = site.siteName || t.companyName;
 const fullTitle = title ? `${title} - ${name}` : site.tagline ? `${name} - ${site.tagline}` : name;
 
 // 规范网址只保留页码，避免带统计参数的链接被当成重复页面
@@ -46,7 +47,7 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path === href 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     {description && <meta name="description" content={description} />}
-    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {noindex || preview ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <meta property="og:site_name" content={name} />
     <meta property="og:title" content={title || fullTitle} />
     {description && <meta property="og:description" content={description} />}
@@ -59,10 +60,11 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path === href 
   </head>
   <body class="flex min-h-screen flex-col">
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-white focus:p-3">{t.skipToContent}</a>
+    {preview && <p lang="zh-CN" class="bg-ink px-5 py-2 text-center text-sm text-white">预览：只有你能看到，内容还没有保存</p>}
     <header class="border-b border-line">
       <div class="wrap flex flex-col gap-x-8 md:flex-row md:items-center md:justify-between">
         <a href="/" class="flex shrink-0 items-center gap-3 pt-4 text-lg font-semibold md:py-5">
-          {site.logoKey && <img src={mediaUrl(site.logoKey)} alt="" class="h-9 w-auto max-w-32 object-contain" />}
+          {site.logoKey && <img src={smallUrl(site.logoKey)} alt="" class="h-9 w-auto max-w-32 object-contain" />}
           <span>{name}</span>
         </a>
         <nav aria-label={t.mainNav} class="-mx-5 flex overflow-x-auto px-3 md:mx-0 md:px-0">
