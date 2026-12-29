@@ -2,7 +2,14 @@
 
 面向外贸企业的网站程序：访客看到的前台默认英文，管理员使用的后台是中文。产品、文章、单页、留言和外观都在后台管理，部署在 Cloudflare Workers 上。
 
+- [给 AI 和新开发者的说明](#给-ai-和新开发者的说明)
 - [技术组成](#技术组成)
+- [目录和文件](#目录和文件)
+- [请求流程](#请求流程)
+- [数据表](#数据表)
+- [关键机制](#关键机制)
+- [开发约定](#开发约定)
+- [常见改动怎么做](#常见改动怎么做)
 - [本地开发](#本地开发)
 - [修改表结构](#修改表结构)
 - [上线前必须完成](#上线前必须完成)
@@ -13,27 +20,263 @@
 - [后台功能](#后台功能)
 - [暂不支持](#暂不支持)
 
+## 给 AI 和新开发者的说明
+
+先读这一节，再改代码。
+
+- **这是什么**：一个服务器端渲染的 Astro 网站，前台和后台在同一个项目里，一起部署成一个 Cloudflare Worker。没有单独的后端，也没有 React、Vue 等前端框架；浏览器里的交互是 `src/scripts/` 下的原生 TypeScript。
+- **内容在哪里**：产品、文章、单页、设置都在 D1 数据库，图片在 R2。Git 仓库只有程序，新克隆的项目除了关于我们和联系我们两个空页面，没有其他内容。
+- **语言**：前台文字来自 `src/i18n/`，默认英文；后台文字直接写中文；代码注释用中文。
+- **改完必须运行**：`npm run check`（类型检查，应为 0 错误）和 `npm run build`。项目没有自动化测试，还要在浏览器里实际操作一遍改过的功能。
+
+不能违反的规则：
+
+1. 界面、状态色和插图都不用绿色，默认品牌色是蓝色 `#1a56a8`。
+2. 所有删除都要弹窗输入 `delete` 确认。删除按钮只放在列表页，不放在编辑页。
+3. 前台只能显示 `status = 'published'` 的内容。
+4. 编辑器内容写入数据库前必须经过 `cleanHtml()`。
+5. 需要登录的页面和接口都放在 `src/pages/admin/` 下，由 `src/middleware.ts` 统一检查登录。
+6. 不提交 `.secrets`、`.env*`、`.cloudflare/`（本地数据库和图片）。
+7. 已经提交的 `migrations/` 文件不要修改，表结构有变化就生成新的。
+8. 功能有变化时，同步更新这份 README。
+
 ## 技术组成
 
-| 部分 | 使用 |
-|---|---|
-| 网站框架 | Astro 7、TypeScript、Tailwind CSS 4 |
-| 运行环境 | Cloudflare Workers |
-| 数据库 | Cloudflare D1，用 Drizzle ORM 读写 |
-| 图片存储 | Cloudflare R2 |
-| 编辑器 | TinyMCE 8 |
+| 部分 | 使用 | 说明 |
+|---|---|---|
+| 网站框架 | Astro 7、TypeScript | `output: 'server'`，每次请求都实时渲染 |
+| 样式 | Tailwind CSS 4 | 没有 `tailwind.config`，颜色等变量写在 CSS 的 `@theme` 里 |
+| 运行环境 | Cloudflare Workers | 通过 `@astrojs/cloudflare`，配置在 `cloudflare.config.ts` |
+| 数据库 | Cloudflare D1（SQLite） | 用 Drizzle ORM 读写 |
+| 图片存储 | Cloudflare R2 | 由 `/media/...` 路由读取 |
+| 编辑器 | TinyMCE 8 | 自托管，中文界面 |
+| HTML 过滤 | sanitize-html | 白名单方式 |
+| 命令行 | `cf`、`drizzle-kit` | 数据库、类型生成和部署；生成迁移文件 |
+
+`cloudflare.config.ts` 里的绑定，代码用 `import { env } from 'cloudflare:workers'` 读取：
+
+| 名称 | 类型 | 用途 |
+|---|---|---|
+| `DB` | D1 | 数据库。一般不直接用，从 `@/db` 导入 `db` |
+| `MEDIA` | R2 | 图片 |
+| `SITE_URL` | 文本 | 正式网址，用于规范网址、站点地图和分享链接。为空时用访问时的网址 |
+| `SITE_LANG` | 文本 | 前台语言，`en` 或 `zh` |
+| `TURNSTILE_SITE_KEY` | 文本 | 人机验证的站点密钥，为空时不启用 |
+| `TURNSTILE_SECRET` | 密钥 | 人机验证的私密密钥，只有启用时才需要 |
+
+## 目录和文件
+
+`@/` 指向 `src/`。
 
 ```text
-src/pages/          前台页面，admin/ 是后台
-src/components/     公用组件，site/ 是前台组件
-src/layouts/        前台和后台的页面框架
-src/i18n/           前台文字（英文、中文）
-src/lib/            登录、图片、SEO、外观等功能
-src/db/schema.ts    数据表
-migrations/         数据库变更记录
+cloudflare.config.ts      Workers 配置：数据库、图片、网址、语言、人机验证
+astro.config.mjs          Astro 配置：端口 4321、允许 cms.test 访问
+migrations/               数据库变更记录，由 drizzle-kit 生成
+scripts/set-admin.ts      命令行创建管理员或重置密码
+
+src/
+  middleware.ts           后台登录检查和安全响应头
+  db/schema.ts            全部数据表
+  db/index.ts             导出 db 和所有表
+  i18n/                   en.ts、zh.ts 是前台文字，index.ts 按 SITE_LANG 选择并导出 t
+
+  layouts/
+    Site.astro            前台框架：<head>、SEO 标签、导航、页脚、预览提示条
+    Admin.astro           后台框架：左侧菜单、删除确认弹窗、图片库弹窗
+
+  lib/
+    admin.ts              后台表单工具：field、intField、parseId、makeSlug、saveWithSlug、分页、日期
+    content-forms.ts      读取产品、文章、单页表单，保存和预览共用
+    categories.ts         分类查询，检查网址标识是否重名
+    site.ts               前台查询：设置、已发布的产品和文章、分类、导航
+    auth.ts               会话、Cookie、尝试次数限制
+    password.ts           密码加密、验证和格式检查
+    html.ts               cleanHtml()，过滤正文 HTML
+    media.ts              图片地址、文件名规则、识别图片类型
+    media-library.ts      图片库：列出图片、查找用在哪里、删除
+    appearance.ts         品牌色、字体、社交链接、首页板块
+    seo.ts                页面描述、规范网址、结构化数据
+    turnstile.ts          人机验证
+
+  components/             后台组件
+    SaveBar               固定在底部的保存和预览按钮
+    PublishPanel          状态、分类、网址标识
+    SeoPanel              搜索引擎标题和描述
+    RichEditor            正文编辑器
+    ImagePicker/ImageItem 编辑页里的图片选择框和其中的单张图片
+    ImageUpload           图片库页面的上传区
+    MediaDialog           从图片库选择图片的弹窗
+    ListFilter            列表的搜索和筛选
+    RowActions            列表每行的编辑、复制、删除按钮
+    StatusSwitch          列表里的发布开关
+    StatusBadge           只显示状态的标签
+    SortHandle/SortHint   拖动手柄和提示
+    Notice                页面顶部的成功或错误提示
+    Pager                 分页，前台和后台共用
+  components/site/        前台组件：产品、文章、单页、联系页、留言表单
+
+  scripts/                只在浏览器里运行
+    forms.ts              所有后台页面：删除确认、未保存提醒、Ctrl/⌘ + S、返回列表位置
+    confirm-delete.ts     输入 delete 的确认弹窗
+    sortable.ts           列表拖动排序
+    image-picker.ts       编辑页图片选择框
+    drop-images.ts        点击、拖放、粘贴三种添加方式
+    media-dialog.ts       图片库弹窗
+    upload.ts             压缩并上传图片
+    compress.ts           浏览器内图片压缩
+    editor.ts             TinyMCE 设置
+
+  styles/
+    site.css              前台样式
+    admin.css             后台样式：.btn .input .panel .label .hint .table
+    rich.css              正文样式，前台和编辑器共用
+
+  pages/                  文件路径就是网址
+    index.astro           首页
+    products/             产品列表；[slug] 可能是产品分类或产品
+    posts/                文章列表；[slug] 可能是文章分类或文章
+    [slug].astro          单页，包括 /about
+    contact.astro         联系我们和留言提交
+    media/[...key].ts     从 R2 读取图片
+    sitemap.xml.ts        站点地图
+    robots.txt.ts         robots.txt
+    404.astro             找不到页面
+    admin/                后台
+      index.astro         概览
+      products/ posts/ pages/ product-categories/ categories/
+                          index.astro 是列表，[id].astro 是编辑页（id 为 new 时新建）
+      media.astro         图片库
+      inquiries.astro     留言
+      settings.astro      站点设置
+      appearance.astro    外观
+      account.astro       账号
+      login.astro logout.ts
+      preview/[type].astro  预览，type 是 product、post 或 page
+      api/upload.ts       上传图片
+      api/media.ts        图片库弹窗的数据
+      api/sort.ts         保存拖动后的顺序
 ```
 
+## 请求流程
+
+**访客打开前台页面**：页面文件查询数据库（只查已发布的内容）→ 交给 `components/site/` 里的组件 → 套用 `Site.astro` → 返回 HTML。
+
+**管理员打开后台页面**：`middleware.ts` 检查登录，没有登录就跳到 `/admin/login` → 页面查询数据库 → 套用 `Admin.astro`。
+
+**管理员保存内容**：编辑页的表单提交到自己的地址 → `content-forms.ts` 读取并过滤 → `saveWithSlug()` 写入数据库 → 303 跳转并带上 `?done=saved` → 显示「已保存」。出错时返回 422，保留已填的内容。
+
+后台编辑页地址收到的 POST，用 `intent` 字段区分：
+
+| `intent` | 作用 | 来自 |
+|---|---|---|
+| 没有 | 保存 | 编辑页表单 |
+| `delete` | 删除，然后回到列表原来的位置 | 列表的删除按钮 |
+| `publish`、`unpublish` | 切换发布状态，返回 204（仅产品、文章、单页） | 列表的发布开关 |
+
+后台接口，都要登录，没有登录时返回 401：
+
+| 接口 | 请求 | 返回 |
+|---|---|---|
+| `POST /admin/api/upload` | 表单：`file` 必填，`small` 是可选的小图 | 201，`{ key, url }` |
+| `GET /admin/api/media?q=&page=` | 搜索词和页码，每页 30 张 | `{ items: [{ key, url, small, title }], more }` |
+| `POST /admin/api/sort` | JSON：`{ list, ids }`，`list` 是 `products`、`pages`、`product-categories` 或 `categories` | 204 |
+| `POST /admin/preview/{product,post,page}` | 编辑页的表单 | 预览页面，不写入数据库 |
+
+出错时，前三个接口返回 `{ error: "原因" }`。
+
+## 数据表
+
+定义在 `src/db/schema.ts`。时间存为秒级时间戳，`status` 是 `draft` 或 `published`，`sort` 越小越靠前。
+
+| 表 | 内容 | 要点 |
+|---|---|---|
+| `products` | 产品 | `slug` 唯一。列表顺序是 `sort` 升序，再按 `id` 降序 |
+| `product_images` | 产品图片 | `sort` 最小的是主图。产品删除时一起删除 |
+| `posts` | 文章 | `published_at` 是第一次发布的时间，之后不变。前台按它倒序 |
+| `pages` | 单页 | `in_nav` 决定是否进入导航，`sort` 决定顺序 |
+| `categories` | 分类 | 产品分类和文章分类共用，用 `type`（`product`、`post`）区分。同一类型内 `slug` 唯一 |
+| `settings` | 站点设置和外观 | 一项一行（`key`、`value`）。默认值在 `src/lib/site.ts` 的 `DEFAULTS` |
+| `inquiries` | 客户留言 | 产品删除后留言保留，`product_id` 变为空 |
+| `admins` | 管理员 | 只存密码的 scrypt 结果 |
+| `sessions` | 登录会话 | 只存令牌的 SHA-256 |
+| `login_attempts` | 次数限制 | 登录、修改账号和留言共用 |
+
+- 产品和文章用 `category_id` 关联分类，删除分类后变为空（未分类）。
+- 图片字段（`image_key`、`cover_key`、`product_images.key`、设置里的 `logoKey` 和 `heroKey`）存的是图片文件名，不是完整网址，显示时用 `mediaUrl()` 或 `smallUrl()` 转换。正文 HTML 里则是 `/media/...` 地址。
+
+## 关键机制
+
+### 网址标识
+
+- 产品和产品分类共用 `/products/xxx`，文章和文章分类共用 `/posts/xxx`，所以保存时要互相检查重名，见 `slugUsedByCategory` 和 `slugUsedByContent`。
+- 手动填写的标识重复时，提示用户修改；自动生成的重复时，加随机后缀。
+- 单页直接用 `/xxx`，不能和网站已有的路径重名，保留名单是 `src/pages/admin/pages/[id].astro` 里的 `RESERVED`。
+- 修改标识后，旧网址直接失效，不会跳转。
+
+### 图片
+
+1. 浏览器压缩（`compress.ts`）：大图最宽 2000 像素，小图最宽 800 像素。
+2. 上传到 `/admin/api/upload`，服务器按文件头检查类型，不接受 SVG。
+3. 大图存为 `年/月/uuid.扩展名`，小图存为 `small/` 加同样的文件名，原文件名记在 R2 的元数据里。
+4. 前台用 `srcset` 按屏幕大小选图。没有小图时，小图地址返回大图。
+5. 图片库直接读取 R2，没有对应的数据表。是否在用，由 `media-library.ts` 查找所有图片字段和正文得出。**新增存放图片的字段时，必须同时加到 `mediaUses()`**，否则正在使用的图片会被当成未使用而删掉。
+
+### 拖动排序
+
+`api/sort.ts` 只在提交的那几行原来占的位置之间调换，所以在筛选结果或某一页里拖动，不影响其他内容。保存后整个列表重新编号为 10、20、30…。`LISTS` 里的读取顺序必须和列表页一致。
+
+### 登录和安全
+
+- 会话 Cookie 有效期 7 天，线上名称带 `__Host-` 前缀，只能通过 HTTPS 使用。
+- 次数限制用一条 SQL 完成计数和判断，同时发来的大量请求也绕不过去。
+- 跨站表单提交由 Astro 的 `checkOrigin` 拦截。
+- 后台响应都带 `no-store`、`noindex` 和禁止嵌入的响应头。
+- 本地没有管理员时自动创建 `admin` / `admin`，这段代码由 `import.meta.env.DEV` 控制，线上构建不包含，不要去掉这个判断。
+
+### 外观
+
+品牌色和字体由 `themeStyle()` 写成 `<html>` 上的 CSS 变量，其他颜色在 `site.css` 里由品牌色推算。首页板块存成 `products,-posts,categories` 这样的文字：按顺序显示，减号表示隐藏。
+
+## 开发约定
+
+- 能在服务器完成的就不写浏览器脚本。表单用普通的 POST 加跳转。
+- 读取表单一律用 `field()`、`intField()`，它们会去掉空格并限制长度。
+- 前台查询用 `site.ts` 里的函数，例如 `listProducts()`、`publishedProducts()`，避免漏掉发布状态。
+- 前台新增的文字要同时加到 `en.ts` 和 `zh.ts`，不要直接写在组件里。
+- 数据库、环境变量只能在服务器代码里使用，`src/scripts/` 里不能导入 `@/db`。
+- 一次要写多处数据时用 `db.batch()`，要么全部成功，要么全部不变。
+
+容易踩的坑：
+
+- D1 的 `batch` 按列名返回结果，联表查询有同名列时必须用 `.as()` 起别名，否则会互相覆盖。
+- D1 的 `LIKE` 模式最长 50 字节，中文很容易超，所以搜索用 `instr()`。
+- 类型检查时，浏览器和 Workers 的部分 DOM 类型会冲突。例如 `HTMLSelectElement`、`element.before()` 会报错，改用 `HTMLElement` 和 `insertBefore()`。
+- 拖动时不要移动被拖的那一行，只移动旁边的行，否则浏览器会丢失对鼠标的跟踪。
+- 数据库 ID `00000000-0000-4000-8000-000000000001` 只用于本地，在 `cloudflare.config.ts`、`package.json` 和 `scripts/set-admin.ts` 里要一致。
+
+## 常见改动怎么做
+
+**给产品加一个字段**（文章和单页类似）
+
+1. 在 `src/db/schema.ts` 的 `products` 里加列，设好默认值。
+2. 运行 `npm run db:generate` 和 `npm run db:migrate`。
+3. 在 `src/lib/content-forms.ts` 的 `readProduct()` 里读取，保存和预览会一起生效。
+4. 在 `src/pages/admin/products/[id].astro` 的初始值和表单里加上。
+5. 在 `src/components/site/ProductDetail.astro` 里显示，标签文字加到 `src/i18n/`。
+
+**加一项站点设置**：在 `src/lib/site.ts` 的 `DEFAULTS` 里加默认值 → 在 `settings.astro` 里读取并加输入框 → 在前台通过 `getSettings()` 使用。不需要改表结构。
+
+**加一个后台页面**：在 `src/pages/admin/` 新建文件，套用 `Admin.astro` → 在 `Admin.astro` 的 `nav` 里加菜单。登录检查自动生效。
+
+**加一个前台页面**：如果只是图文内容，在后台新建单页即可。需要特殊功能时，在 `src/pages/` 新建文件，套用 `Site.astro` → 把路径加到单页的 `RESERVED` → 加到 `sitemap.xml.ts`。
+
+**加一种前台语言**：照着 `src/i18n/en.ts` 新建文件，在 `index.ts` 登记，再修改 `cloudflare.config.ts` 的 `SITE_LANG`。
+
+**改前台样子**：颜色、字体、首页板块先看后台「外观」能不能满足；要改布局，改 `src/components/site/` 和 `src/layouts/Site.astro`。
+
 ## 本地开发
+
+需要 Node.js 22.23.4 或更高版本。
 
 ```bash
 git clone https://github.com/xinnaoai/cms.git
@@ -50,6 +293,24 @@ npm run dev
 ```bash
 valet proxy cms http://127.0.0.1:4321
 ```
+
+全部命令：
+
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 启动本地网站，运行期间不要关闭窗口 |
+| `npm run check` | 生成 Workers 类型，并检查全部类型 |
+| `npm run build` | 构建线上版本 |
+| `npm run db:generate` | 按 `schema.ts` 的变化生成迁移文件 |
+| `npm run db:migrate` | 把迁移应用到本地数据库 |
+| `npm run admin:set` | 创建管理员或重置密码，加 `-- <数据库 ID>` 时操作线上 |
+| `npm run deploy` | 部署到 Cloudflare |
+
+常见问题：
+
+- `cms.test` 显示 502：`npm run dev` 没有运行。
+- 启动时提示端口被占用：4321 端口已有程序，通常是另一个窗口里的 `npm run dev`。
+- 提示缺少数据表：运行 `npm run db:migrate`。
 
 本地数据（数据库和图片）在 `.cloudflare/state`，删除该目录即清空。
 
